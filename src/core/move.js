@@ -15,10 +15,11 @@ async function uniqueDest(dir, fileName, reserved = new Set()) {
   for (let n = 1; ; n++) {
     const candidate = path.join(dir, n === 1 ? fileName : `${name} (${n})${ext}`);
     const key = candidate.toLowerCase();
-    if (!reserved.has(key) && !(await exists(candidate))) {
-      reserved.add(key);
-      return candidate;
-    }
+    if (reserved.has(key)) continue;
+    // Reservar antes de esperar al disco: otro trabajador concurrente no debe elegir la misma ruta.
+    reserved.add(key);
+    if (!(await exists(candidate))) return candidate;
+    reserved.delete(key);
   }
 }
 
