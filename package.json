@@ -14,5 +14,25 @@
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "playwright-core": "^1.65.2"
+  },
+  "build": {
+    "appId": "local.organizador3d",
+    "productName": "Organizador de modelos 3D",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Organizador de modelos 3D"
+    }
   }
 }
