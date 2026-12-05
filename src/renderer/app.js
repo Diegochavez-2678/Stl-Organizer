@@ -231,6 +231,12 @@ async function undo() {
         el('ul', { class: 'lines' }, failed.map(lineFor)),
       );
     }
+    if (await api.getLastBatch()) {
+      parts.push(el('div', { class: 'report-actions' }, [
+        el('button', { class: 'undo', text: 'Reintentar deshacer', onclick: undo }),
+        el('span', { class: 'note', text: 'Cierra el programa que tenga abiertos esos archivos y vuelve a intentarlo.' }),
+      ]));
+    }
     $('report').replaceChildren(...parts);
   } catch (err) {
     renderMessage(cleanError(err));

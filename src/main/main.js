@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('node:path');
 const { organize } = require('../core/organize');
-const { undoBatch } = require('../core/undo');
+const { undoBatch, remainingAfterUndo } = require('../core/undo');
 const { loadConfig, saveConfig, loadLastBatch, saveLastBatch, sanitizeRules } = require('../core/store');
 
 // Permite a las pruebas de humo usar una carpeta de datos aislada.
@@ -31,6 +31,19 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  // No cerrar a medio lote: lo movido hasta ahora ya está guardado para deshacer, pero avisar.
+  win.on('close', (e) => {
+    if (!busy) return;
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      buttons: ['Seguir acomodando', 'Cerrar de todos modos'],
+      defaultId: 0,
+      cancelId: 0,
+      message: 'Todavía se están acomodando archivos.',
+      detail: 'Si cierras ahora, lo que ya se movió se puede deshacer al volver a abrir la app.',
+    });
+    if (choice === 0) e.preventDefault();
+  });
   // Que soltar un archivo fuera de la zona no navegue a él.
   win.webContents.on('will-navigate', (e) => e.preventDefault());
 }
@@ -86,8 +99,16 @@ ipcMain.handle('organize', (_e, paths) =>
   runExclusive(async () => {
     const { baseDir, rules } = await loadConfig(CONFIG());
     if (!baseDir) throw new Error('Primero elige la carpeta base.');
-    const batch = await organize(paths, { baseDir, rules, onProgress: progressSender() });
-    if (batch.results.some((r) => r.status === 'moved')) await saveLastBatch(LAST_BATCH(), batch);
+    if (!Array.isArray(paths) || !paths.every((x) => typeof x === 'string')) throw new Error('Entrada no válida.');
+    // Guardar avances durante el lote para poder deshacer aunque se interrumpa.
+    let saving = Promise.resolve();
+    const onCheckpoint = (b) => {
+      if (!b.results.some((r) => r.status === 'moved')) return;
+      const snapshot = { ...b, results: [...b.results] };
+      saving = saving.then(() => saveLastBatch(LAST_BATCH(), snapshot)).catch(() => {});
+    };
+    const batch = await organize(paths, { baseDir, rules, onProgress: progressSender(), onCheckpoint });
+    await saving;
     return batch;
   }),
 );
@@ -97,7 +118,7 @@ ipcMain.handle('undo', () =>
     const batch = await loadLastBatch(LAST_BATCH());
     if (!batch) return null;
     const results = await undoBatch(batch);
-    await saveLastBatch(LAST_BATCH(), null);
+    await saveLastBatch(LAST_BATCH(), remainingAfterUndo(batch, results));
     return results;
   }),
 );

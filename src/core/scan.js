@@ -7,31 +7,37 @@ function isAllowed(filePath) {
   return ALLOWED.has(path.extname(filePath).toLowerCase());
 }
 
-async function walk(dir, files) {
-  const entries = await fs.readdir(dir, { withFileTypes: true });
+async function walk(dir, files, ignored, fsImpl) {
+  let entries;
+  try {
+    entries = await fsImpl.readdir(dir, { withFileTypes: true });
+  } catch {
+    ignored.push({ path: dir, reason: 'no se pudo leer la carpeta' });
+    return;
+  }
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      await walk(full, files);
+      await walk(full, files, ignored, fsImpl);
     } else if (entry.isFile() && isAllowed(entry.name)) {
       files.push({ path: full, folderName: path.basename(dir) });
     }
   }
 }
 
-async function collectFiles(paths) {
+async function collectFiles(paths, fsImpl = fs) {
   const files = [];
   const ignored = [];
   for (const p of paths) {
     let stat;
     try {
-      stat = await fs.stat(p);
+      stat = await fsImpl.stat(p);
     } catch {
       ignored.push({ path: p, reason: 'no existe' });
       continue;
     }
     if (stat.isDirectory()) {
-      await walk(p, files);
+      await walk(p, files, ignored, fsImpl);
     } else if (isAllowed(p)) {
       files.push({ path: p, folderName: null });
     } else {

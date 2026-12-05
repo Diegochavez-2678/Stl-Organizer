@@ -66,3 +66,23 @@ test('solo deshace los movidos', async () => {
   ] };
   assert.deepEqual(await undoBatch(batch), []);
 });
+
+const { remainingAfterUndo } = require('../src/core/undo');
+
+test('final#6: lo que falló al deshacer queda pendiente para reintentar', () => {
+  const batch = { id: 'b', date: '2026-12-05T00:00:00.000Z', results: [
+    { from: 'C:\in\a.stl', to: 'C:\M\X\a.stl', category: 'X', status: 'moved' },
+    { from: 'C:\in\b.stl', to: 'C:\M\X\b.stl', category: 'X', status: 'moved' },
+    { from: 'C:\in\c.stl', to: 'C:\M\X\c.stl', category: 'X', status: 'moved' },
+  ] };
+  const undoResults = [
+    { from: 'C:\M\X\a.stl', to: 'C:\in\a.stl', category: 'X', status: 'moved' },
+    { from: 'C:\M\X\b.stl', to: null, category: 'X', status: 'error', reason: 'el archivo está abierto en otro programa' },
+    { from: 'C:\M\X\c.stl', to: null, category: 'X', status: 'error', reason: 'ya no está en la carpeta destino' },
+  ];
+  const rest = remainingAfterUndo(batch, undoResults);
+  assert.deepEqual(rest.results, [batch.results[1]]);
+  assert.equal(rest.id, 'b');
+  assert.equal(remainingAfterUndo(batch, undoResults.slice(0, 1)), null);
+});
+

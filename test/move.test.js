@@ -73,3 +73,21 @@ test('moveFile propaga otros errores sin tocar el origen', async () => {
   await assert.rejects(moveFile(src, path.join(dir, 'Cat', 'a.stl'), fakeFs), /busy/);
   assert.equal(fs.existsSync(src), true);
 });
+
+test('final#2: si no se puede borrar el original tras copiar, quita la copia', async () => {
+  const dir = tmp();
+  const src = path.join(dir, 'a.stl');
+  fs.writeFileSync(src, 'contenido');
+  const dest = path.join(dir, 'Cat', 'a.stl');
+  const fakeFs = {
+    ...fs.promises,
+    rename: async () => { throw Object.assign(new Error('x'), { code: 'EXDEV' }); },
+    unlink: async (p) => {
+      if (p === src) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+      return fs.promises.unlink(p);
+    },
+  };
+  await assert.rejects(moveFile(src, dest, fakeFs), (err) => err.code === 'EBUSY');
+  assert.equal(fs.existsSync(dest), false);
+  assert.equal(fs.existsSync(src), true);
+});

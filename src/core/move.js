@@ -37,7 +37,13 @@ async function moveFile(src, dest, fsImpl = fs.promises) {
     await fsImpl.unlink(dest);
     throw new Error('la copia no quedó completa');
   }
-  await fsImpl.unlink(src);
+  try {
+    await fsImpl.unlink(src);
+  } catch (err) {
+    // No dejar una copia que nadie registra: el original sigue en su lugar.
+    await fsImpl.unlink(dest).catch(() => {});
+    throw err;
+  }
 }
 
 module.exports = { uniqueDest, moveFile };

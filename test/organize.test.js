@@ -102,3 +102,46 @@ test('aguanta 2000 archivos con progreso', async () => {
   assert.deepEqual(calls.at(-1), [2000, 2000]);
   assert.equal(fs.readdirSync(path.join(baseDir, 'Sin clasificar')).length, 2000);
 });
+
+test('final#1: no saca archivos acomodados a mano en una categoría', async () => {
+  const { baseDir } = setup();
+  fs.mkdirSync(path.join(baseDir, 'Caricaturas', 'Snoopy set'), { recursive: true });
+  fs.writeFileSync(path.join(baseDir, 'Caricaturas', 'pieza.stl'), 'x');
+  fs.writeFileSync(path.join(baseDir, 'Caricaturas', 'Snoopy set', 'parte1.stl'), 'x');
+  const batch = await organize([baseDir], { baseDir, rules });
+  assert.ok(batch.results.every((r) => r.status === 'skipped'));
+  assert.ok(fs.existsSync(path.join(baseDir, 'Caricaturas', 'pieza.stl')));
+  assert.ok(fs.existsSync(path.join(baseDir, 'Caricaturas', 'Snoopy set', 'parte1.stl')));
+});
+
+test('final#1: en Sin clasificar sin coincidencia no aplana subcarpetas', async () => {
+  const { baseDir } = setup();
+  fs.mkdirSync(path.join(baseDir, 'Sin clasificar', 'grupo'), { recursive: true });
+  fs.writeFileSync(path.join(baseDir, 'Sin clasificar', 'grupo', 'raro.stl'), 'x');
+  const batch = await organize([baseDir], { baseDir, rules });
+  assert.equal(batch.results[0].status, 'skipped');
+  assert.ok(fs.existsSync(path.join(baseDir, 'Sin clasificar', 'grupo', 'raro.stl')));
+});
+
+test('final#5: onCheckpoint recibe el lote parcial con lo movido', async () => {
+  const { baseDir, put } = setup();
+  const paths = [];
+  for (let i = 0; i < 120; i++) paths.push(put(`snoopy_${i}.stl`));
+  const seen = [];
+  const batch = await organize(paths, { baseDir, rules, onCheckpoint: (b) => seen.push(b.results.length) });
+  assert.ok(seen.length >= 2, 'debe guardar avances durante el lote');
+  assert.ok(seen[0] < 120);
+  assert.equal(seen.at(-1), 120);
+  assert.equal(batch.results.length, 120);
+});
+
+test('final#3: los errores salen en español', async () => {
+  const { baseDir, put } = setup();
+  const paths = [put('snoopy.stl'), put('voleiball.stl')];
+  let first = true;
+  const batch = await organize(paths, {
+    baseDir, rules, concurrency: 1,
+    onProgress: () => { if (first) { first = false; fs.unlinkSync(paths[1]); } },
+  });
+  assert.equal(batch.results.find((r) => r.status === 'error').reason, 'el archivo ya no existe');
+});

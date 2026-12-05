@@ -45,3 +45,20 @@ test('collectFiles marca rutas inexistentes', async () => {
   assert.deepEqual(files, []);
   assert.deepEqual(ignored, [{ path: missing, reason: 'no existe' }]);
 });
+
+test('final#4: una subcarpeta ilegible no cancela el escaneo', async () => {
+  const dir = tmp();
+  fs.mkdirSync(path.join(dir, 'bloqueada'));
+  fs.writeFileSync(path.join(dir, 'snoopy.stl'), 'a');
+  const realFs = require('node:fs/promises');
+  const fakeFs = {
+    ...realFs,
+    readdir: async (p, o) => {
+      if (p.endsWith('bloqueada')) throw Object.assign(new Error('nope'), { code: 'EPERM' });
+      return realFs.readdir(p, o);
+    },
+  };
+  const { files, ignored } = await collectFiles([dir], fakeFs);
+  assert.deepEqual(files.map((f) => path.basename(f.path)), ['snoopy.stl']);
+  assert.deepEqual(ignored, [{ path: path.join(dir, 'bloqueada'), reason: 'no se pudo leer la carpeta' }]);
+});
