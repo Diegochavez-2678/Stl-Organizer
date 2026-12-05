@@ -80,10 +80,15 @@ async function main() {
   const saved = JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8'));
   assert.deepEqual(saved.rules.at(-1), { name: 'Naves', keywords: ['nave', 'ship'] });
 
-  // 6. Deshacer.
+  // 6. Deshacer (con un archivo cuyo lugar original quedó ocupado).
+  assert.equal(await page.textContent('.undo'), 'Deshacer último acomodo');
+  fs.writeFileSync(path.join(inbox, 'pieza_rara.stl'), 'otro');
   await page.click('.undo');
   await page.waitForSelector('.report h2:has-text("regresaron")');
   for (const p of paths) assert.ok(fs.existsSync(p), `no regresó ${p}`);
+  assert.ok(fs.existsSync(path.join(inbox, 'pieza_rara (2).stl')));
+  assert.match(await page.textContent('#report'), /pieza_rara \(2\)\.stl/);
+  assert.match(await page.textContent('#report'), /1 regresó con otro nombre/);
   assert.equal((await page.textContent('#report')).includes('null'), false);
   assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight), true);
   await page.screenshot({ path: path.join(shots, '5-deshecho.png') });
@@ -101,8 +106,13 @@ async function main() {
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(shots, '6-durante-lote.png') });
   })();
-  await page.evaluate((p) => runOrganize([p]), big);
+  const running = page.evaluate((p) => runOrganize([p]), big);
+  await page.waitForSelector('#progress:not([hidden])');
+  await page.evaluate(() => runOrganize(['C:\otro.stl']));
+  assert.match(await page.textContent('#notice'), /Espera a que termine/);
+  await running;
   await shot;
+  assert.match(await page.textContent('.report h2'), /^1,500 archivos acomodados$/);
   assert.equal(await progressSeen, true);
   assert.equal(fs.readdirSync(path.join(baseDir, 'Caricaturas')).length, 1500);
 

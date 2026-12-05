@@ -86,3 +86,32 @@ test('final#6: lo que falló al deshacer queda pendiente para reintentar', () =>
   assert.equal(remainingAfterUndo(batch, undoResults.slice(0, 1)), null);
 });
 
+
+test('minor#1: deshace en orden inverso para que cada archivo recupere su nombre', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'undo-rev-'));
+  const X = path.join(root, 'X');
+  const Y = path.join(root, 'Y');
+  fs.mkdirSync(X);
+  fs.mkdirSync(Y);
+  // Lote: primero X\a.stl → Y\a.stl, luego Z\a.stl → X\a.stl.
+  fs.writeFileSync(path.join(Y, 'a.stl'), 'de X');
+  fs.writeFileSync(path.join(X, 'a.stl'), 'de Z');
+  const Z = path.join(root, 'Z');
+  const batch = { id: 'r', date: 'x', results: [
+    { from: path.join(X, 'a.stl'), to: path.join(Y, 'a.stl'), category: 'Y', status: 'moved' },
+    { from: path.join(Z, 'a.stl'), to: path.join(X, 'a.stl'), category: 'X', status: 'moved' },
+  ] };
+  const results = await undoBatch(batch);
+  assert.ok(results.every((r) => r.status === 'moved'));
+  assert.equal(fs.readFileSync(path.join(X, 'a.stl'), 'utf8'), 'de X');
+  assert.equal(fs.readFileSync(path.join(Z, 'a.stl'), 'utf8'), 'de Z');
+});
+
+test('minor#1: deshacer marca cuando regresa con otro nombre', async () => {
+  const { inbox, baseDir, paths } = setup(['snoopy.stl']);
+  const batch = await organize(paths, { baseDir, rules });
+  fs.writeFileSync(paths[0], 'nuevo');
+  const [r] = await undoBatch(batch);
+  assert.equal(r.renamed, true);
+  assert.equal(r.to, path.join(inbox, 'snoopy (2).stl'));
+});

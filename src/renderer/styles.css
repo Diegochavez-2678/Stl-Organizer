@@ -184,6 +184,14 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   transition: height 120ms linear;
 }
 
+.notice {
+  margin: -0.4rem 0 0;
+  padding: 0.5rem 0.8rem;
+  border-left: 4px solid var(--pei-dark);
+  background: var(--panel);
+  color: var(--ink);
+}
+
 /* Informe del último acomodo */
 .report {
   flex: 1;
@@ -299,3 +307,5 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 @media (prefers-reduced-motion: reduce) {
   .plate, .plate-layers { transition: none; }
 }
+
+.icon.remove { font-size: 1.2rem; }

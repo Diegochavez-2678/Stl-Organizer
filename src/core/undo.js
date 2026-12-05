@@ -1,6 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { uniqueDest, moveFile } = require('./move');
+const { moveToUnique } = require('./move');
 const { friendlyError } = require('./errors');
 
 const GONE = 'ya no está en la carpeta destino';
@@ -8,8 +8,9 @@ const GONE = 'ya no está en la carpeta destino';
 async function undoBatch(batch) {
   const reserved = new Set();
   const results = [];
-  for (const r of batch.results) {
-    if (r.status !== 'moved') continue;
+  // En orden inverso: así un archivo que llegó a un lugar del que salió otro libera el nombre primero.
+  const moved = batch.results.filter((r) => r.status === 'moved').reverse();
+  for (const r of moved) {
     try {
       await fs.access(r.to);
     } catch {
@@ -17,9 +18,9 @@ async function undoBatch(batch) {
       continue;
     }
     try {
-      const dest = await uniqueDest(path.dirname(r.from), path.basename(r.from), reserved);
-      await moveFile(r.to, dest);
-      results.push({ from: r.to, to: dest, category: r.category, status: 'moved' });
+      const dest = await moveToUnique(r.to, path.dirname(r.from), path.basename(r.from), reserved);
+      const renamed = dest.toLowerCase() !== r.from.toLowerCase();
+      results.push({ from: r.to, to: dest, category: r.category, status: 'moved', renamed });
     } catch (err) {
       results.push({ from: r.to, to: null, category: r.category, status: 'error', reason: friendlyError(err) });
     }

@@ -19,10 +19,28 @@ async function readJson(file) {
   }
 }
 
-async function writeJson(file, value) {
-  const tmp = file + '.tmp';
-  await fs.writeFile(tmp, JSON.stringify(value, null, 2), 'utf8');
-  await fs.rename(tmp, file);
+// Las escrituras a un mismo archivo van en fila: en Windows dos rename simultáneos al
+// mismo destino fallan con EPERM.
+const queues = new Map();
+
+function enqueue(file, run) {
+  const next = (queues.get(file) ?? Promise.resolve()).then(run, run);
+  queues.set(file, next.catch(() => {}));
+  return next;
+}
+
+function writeJson(file, value) {
+  const data = JSON.stringify(value, null, 2);
+  return enqueue(file, async () => {
+    const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+    try {
+      await fs.writeFile(tmp, data, 'utf8');
+      await fs.rename(tmp, file);
+    } catch (err) {
+      await fs.rm(tmp, { force: true });
+      throw err;
+    }
+  });
 }
 
 function isValidRules(rules) {
@@ -51,7 +69,7 @@ async function loadLastBatch(file) {
 
 async function saveLastBatch(file, batch) {
   if (batch === null) {
-    await fs.rm(file, { force: true });
+    await enqueue(file, () => fs.rm(file, { force: true }));
     return;
   }
   await writeJson(file, batch);
@@ -67,6 +85,9 @@ function sanitizeRules(rules) {
     }
     const key = name.toLowerCase();
     if (key === UNCATEGORIZED.toLowerCase()) throw new Error(`"${UNCATEGORIZED}" es un nombre reservado.`);
+    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(name)) {
+      throw new Error(`"${name}" es un nombre reservado de Windows.`);
+    }
     if (seen.has(key)) throw new Error(`La categoría "${name}" está repetida.`);
     seen.add(key);
     const keywords = (r.keywords ?? []).map((k) => String(k).trim()).filter(Boolean);

@@ -51,7 +51,7 @@ test('moveFile copia y borra cuando rename falla con EXDEV', async () => {
   const dest = path.join(dir, 'Cat', 'a.stl');
   const fakeFs = {
     ...fs.promises,
-    rename: async () => {
+    link: async () => {
       throw Object.assign(new Error('cross-device'), { code: 'EXDEV' });
     },
   };
@@ -66,7 +66,7 @@ test('moveFile propaga otros errores sin tocar el origen', async () => {
   fs.writeFileSync(src, 'contenido');
   const fakeFs = {
     ...fs.promises,
-    rename: async () => {
+    link: async () => {
       throw Object.assign(new Error('busy'), { code: 'EBUSY' });
     },
   };
@@ -81,7 +81,7 @@ test('final#2: si no se puede borrar el original tras copiar, quita la copia', a
   const dest = path.join(dir, 'Cat', 'a.stl');
   const fakeFs = {
     ...fs.promises,
-    rename: async () => { throw Object.assign(new Error('x'), { code: 'EXDEV' }); },
+    link: async () => { throw Object.assign(new Error('x'), { code: 'EXDEV' }); },
     unlink: async (p) => {
       if (p === src) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
       return fs.promises.unlink(p);
@@ -90,4 +90,41 @@ test('final#2: si no se puede borrar el original tras copiar, quita la copia', a
   await assert.rejects(moveFile(src, dest, fakeFs), (err) => err.code === 'EBUSY');
   assert.equal(fs.existsSync(dest), false);
   assert.equal(fs.existsSync(src), true);
+});
+
+const { moveToUnique } = require('../src/core/move');
+
+test('minor#2: moveFile nunca reemplaza un destino que ya existe', async () => {
+  const dir = tmp();
+  const src = path.join(dir, 'a.stl');
+  const dest = path.join(dir, 'b.stl');
+  fs.writeFileSync(src, 'nuevo');
+  fs.writeFileSync(dest, 'viejo');
+  await assert.rejects(moveFile(src, dest), (err) => err.code === 'EEXIST');
+  assert.equal(fs.readFileSync(dest, 'utf8'), 'viejo');
+  assert.equal(fs.readFileSync(src, 'utf8'), 'nuevo');
+});
+
+test('minor#2: moveToUnique elige otro nombre si alguien ocupó el destino a último momento', async () => {
+  const dir = tmp();
+  const src = path.join(dir, 'in', 'a.stl');
+  fs.mkdirSync(path.dirname(src));
+  fs.writeFileSync(src, 'x');
+  const target = path.join(dir, 'Cat');
+  let raced = false;
+  const fakeFs = {
+    ...fs.promises,
+    link: async (a, b) => {
+      if (!raced) {
+        raced = true;
+        fs.mkdirSync(target, { recursive: true });
+        fs.writeFileSync(b, 'de otro programa');
+      }
+      return fs.promises.link(a, b);
+    },
+  };
+  const dest = await moveToUnique(src, target, 'a.stl', new Set(), fakeFs);
+  assert.equal(dest, path.join(target, 'a (2).stl'));
+  assert.equal(fs.readFileSync(path.join(target, 'a.stl'), 'utf8'), 'de otro programa');
+  assert.equal(fs.existsSync(src), false);
 });

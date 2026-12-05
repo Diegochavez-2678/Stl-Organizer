@@ -2,7 +2,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { collectFiles } = require('./scan');
 const { classify, UNCATEGORIZED } = require('./match');
-const { uniqueDest, moveFile } = require('./move');
+const { moveToUnique } = require('./move');
 const { friendlyError } = require('./errors');
 
 const CHECKPOINT_EVERY = 50;
@@ -48,8 +48,7 @@ async function organize(paths, { baseDir, rules, onProgress = () => {}, onCheckp
       return { from: file.path, to: file.path, category: top || category, status: 'skipped' };
     }
     try {
-      const dest = await uniqueDest(targetDir, path.basename(file.path), reserved);
-      await moveFile(file.path, dest);
+      const dest = await moveToUnique(file.path, targetDir, path.basename(file.path), reserved);
       return { from: file.path, to: dest, category, status: 'moved' };
     } catch (err) {
       return { from: file.path, to: null, category, status: 'error', reason: friendlyError(err) };

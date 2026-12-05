@@ -10,6 +10,16 @@ const UNCATEGORIZED_COLOR = '#9aa3ab';
 const state = { baseDir: null, rules: [], busy: false };
 
 const basename = (p) => p.split(/[\\/]/).pop();
+const fmt = (n) => n.toLocaleString('es-MX');
+
+let noticeTimer;
+function notice(text) {
+  const box = $('notice');
+  box.textContent = text;
+  box.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { box.hidden = true; }, 5000);
+}
 
 function colorFor(category) {
   const i = state.rules.findIndex((r) => r.name === category);
@@ -58,14 +68,18 @@ function setBusy(busy) {
 }
 
 function showProgress(done, total) {
-  $('progress-count').textContent = `${done.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')}`;
+  $('progress-count').textContent = `${fmt(done)} de ${fmt(total)}`;
   const plate = $('plate');
   const max = plate.clientHeight - 16;
   $('layers').style.height = `${total ? Math.round((done / total) * max) : 0}px`;
 }
 
 async function runOrganize(paths) {
-  if (state.busy || paths.length === 0) return;
+  if (paths.length === 0) return;
+  if (state.busy) {
+    notice('Espera a que termine el acomodo actual y vuelve a soltar esos archivos.');
+    return;
+  }
   setBusy(true);
   showProgress(0, paths.length);
   $('progress-count').textContent = 'Revisando…';
@@ -184,19 +198,19 @@ function renderBatch(batch) {
   }
 
   const total = results.length;
-  const title = moved.length === 1 ? '1 archivo acomodado' : `${moved.length.toLocaleString('es-MX')} archivos acomodados`;
+  const title = moved.length === 1 ? '1 archivo acomodado' : `${fmt(moved.length)} archivos acomodados`;
   const when = new Date(batch.date);
 
   const details = el('details', {}, [
-    el('summary', { text: `Ver los ${total.toLocaleString('es-MX')} archivos` }),
+    el('summary', { text: `Ver los ${fmt(total)} archivos` }),
     el('ul', { class: 'lines' }, results.slice(0, 2000).map(lineFor)),
-    total > 2000 ? el('p', { class: 'note', text: `Se muestran los primeros 2 000 de ${total.toLocaleString('es-MX')}.` }) : null,
+    total > 2000 ? el('p', { class: 'note', text: `Se muestran los primeros ${fmt(2000)} de ${fmt(total)}.` }) : null,
   ]);
   if (count('error') > 0 || total <= 12) details.open = true;
 
   const actions = el('div', { class: 'report-actions' });
   if (moved.length) {
-    actions.append(el('button', { class: 'undo', text: 'Deshacer este acomodo', onclick: undo }));
+    actions.append(el('button', { class: 'undo', text: 'Deshacer último acomodo', onclick: undo }));
   }
 
   report.replaceChildren(
@@ -225,6 +239,16 @@ async function undo() {
     const parts = [
       el('div', { class: 'report-head' }, [el('h2', { text: `${back} ${back === 1 ? 'archivo regresó' : 'archivos regresaron'} a su lugar` })]),
     ];
+    const renamed = results.filter((r) => r.status === 'moved' && r.renamed);
+    if (renamed.length) {
+      parts.push(
+        el('p', { class: 'status-skip', text: `${fmt(renamed.length)} ${renamed.length === 1 ? 'regresó' : 'regresaron'} con otro nombre porque su lugar ya estaba ocupado:` }),
+        el('ul', { class: 'lines' }, renamed.map((r) => el('li', {}, [
+          el('span', { class: 'name', text: basename(r.from) }),
+          el('span', { class: 'where', text: basename(r.to) }),
+        ]))),
+      );
+    }
     if (failed.length) {
       parts.push(
         el('p', { class: 'status-error', text: `${failed.length} no se pudieron regresar:` }),
@@ -284,7 +308,7 @@ function ruleRow(rule, i) {
   const tools = el('div', { class: 'rule-tools' }, [
     el('button', { class: 'icon', title: 'Subir', 'aria-label': `Subir ${rule.name}`, text: '▲', onclick: () => moveRule(i, i - 1) }),
     el('button', { class: 'icon', title: 'Bajar', 'aria-label': `Bajar ${rule.name}`, text: '▼', onclick: () => moveRule(i, i + 1) }),
-    el('button', { class: 'icon remove', title: 'Quitar', 'aria-label': `Quitar ${rule.name}`, text: '✕', onclick: () => removeRule(i) }),
+    el('button', { class: 'icon remove', title: 'Quitar', 'aria-label': `Quitar ${rule.name}`, text: '×', onclick: () => removeRule(i) }),
   ]);
   tools.children[0].disabled = i === 0;
   tools.children[1].disabled = i === state.rules.length - 1;

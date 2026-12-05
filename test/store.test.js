@@ -81,3 +81,18 @@ test('sanitizeRules rechaza la barra invertida', () => {
 test('sanitizeRules acepta guiones y espacios', () => {
   assert.deepEqual(sanitizeRules([{ name: 'Sci-Fi Naves', keywords: ['nave'] }]), [{ name: 'Sci-Fi Naves', keywords: ['nave'] }]);
 });
+
+test('minor#3: sanitizeRules rechaza nombres reservados de Windows', () => {
+  for (const n of ['CON', 'nul', 'Com1', 'LPT9', 'aux', 'PRN']) {
+    assert.throws(() => sanitizeRules([{ name: n, keywords: ['a'] }]), /reservado/, n);
+  }
+  assert.deepEqual(sanitizeRules([{ name: 'Consolas', keywords: [] }]), [{ name: 'Consolas', keywords: [] }]);
+});
+
+test('minor#4: guardados simultáneos no chocan', async () => {
+  const f = tmpFile('config.json');
+  await Promise.all(Array.from({ length: 20 }, (_, i) => saveConfig(f, { baseDir: null, rules: [{ name: `R${i}`, keywords: [] }] })));
+  const cfg = await loadConfig(f);
+  assert.equal(cfg.rules.length, 1);
+  assert.deepEqual(fs.readdirSync(path.dirname(f)), ['config.json']);
+});
