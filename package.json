@@ -7,10 +7,12 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/",
-    "dist": "electron-builder --win"
+    "dist": "electron-builder --win",
+    "smoke": "node scripts/smoke.js"
   },
   "devDependencies": {
     "electron": "^45.6.1",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.65.2"
   }
 }

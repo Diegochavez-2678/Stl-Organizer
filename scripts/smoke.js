@@ -1,0 +1,117 @@
+// Prueba de humo: abre la app real de Electron con datos aislados, acomoda archivos,
+// edita categorías y deshace. Uso: npm run smoke [carpeta-de-capturas]
+const { _electron: electron } = require('playwright-core');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const shots = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'organizador-smoke'));
+fs.mkdirSync(shots, { recursive: true });
+
+async function main() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-'));
+  const userData = path.join(root, 'userData');
+  const baseDir = path.join(root, 'Modelos 3D');
+  const inbox = path.join(root, 'Descargas');
+  fs.mkdirSync(userData);
+  fs.mkdirSync(inbox);
+
+  const launch = () => electron.launch({
+    args: [path.join(__dirname, '..')],
+    env: { ...process.env, ORGANIZADOR_USER_DATA: userData },
+  });
+
+  // 1. Primer arranque: pide carpeta base.
+  let app = await launch();
+  let page = await app.firstWindow();
+  await page.waitForSelector('#setup:not([hidden])');
+  await page.screenshot({ path: path.join(shots, '1-primer-arranque.png') });
+  await app.close();
+
+  // 2. Con carpeta base configurada.
+  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ baseDir, rules: require('../src/core/store').DEFAULT_RULES }));
+  const names = ['Snoopy_casa.stl', 'voleiball_trofeo.3MF', 'cliker_teclado.stl', 'llavero_snoopy.stl',
+    'Llavero luna.3mf', 'personalizado_ana.stl', 'pieza_rara.stl', 'leeme.txt'];
+  const paths = names.map((n) => { const p = path.join(inbox, n); fs.writeFileSync(p, n); return p; });
+
+  app = await launch();
+  page = await app.firstWindow();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.waitForSelector('#workspace:not([hidden])');
+  assert.equal(await page.locator('.rule').count(), 5);
+  await page.screenshot({ path: path.join(shots, '2-vacio.png') });
+
+  // 3. Acomodar con la misma función que usa el soltar.
+  await page.evaluate((ps) => runOrganize(ps), paths);
+  await page.waitForSelector('.report h2');
+  const title = await page.textContent('.report h2');
+  assert.equal(title, '7 archivos acomodados');
+  const exists = (...p) => fs.existsSync(path.join(baseDir, ...p));
+  assert.ok(exists('Caricaturas', 'Snoopy_casa.stl'));
+  assert.ok(exists('Caricaturas', 'llavero_snoopy.stl'));
+  assert.ok(exists('Deporte', 'voleiball_trofeo.3MF'));
+  assert.ok(exists('Clikers', 'cliker_teclado.stl'));
+  assert.ok(exists('Llaveros', 'Llavero luna.3mf'));
+  assert.ok(exists('Personalizados', 'personalizado_ana.stl'));
+  assert.ok(exists('Sin clasificar', 'pieza_rara.stl'));
+  assert.ok(fs.existsSync(path.join(inbox, 'leeme.txt')));
+  await page.screenshot({ path: path.join(shots, '3-acomodado.png') });
+
+  // 4. Nombre inválido muestra error y no guarda.
+  const firstName = page.locator('.name-input').first();
+  await firstName.fill('Cosa?');
+  await firstName.press('Tab');
+  await page.waitForSelector('#rules-error:not([hidden])');
+  await page.screenshot({ path: path.join(shots, '4-error-categoria.png') });
+  await firstName.fill('Caricaturas');
+  await firstName.press('Tab');
+  await page.waitForSelector('#rules-error', { state: 'hidden' });
+
+  // 5. Nueva categoría persiste tras reiniciar.
+  await page.click('#add-rule');
+  await page.keyboard.type('Naves');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('nave, ship');
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(300);
+  const saved = JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8'));
+  assert.deepEqual(saved.rules.at(-1), { name: 'Naves', keywords: ['nave', 'ship'] });
+
+  // 6. Deshacer.
+  await page.click('.undo');
+  await page.waitForSelector('.report h2:has-text("regresaron")');
+  for (const p of paths) assert.ok(fs.existsSync(p), `no regresó ${p}`);
+  assert.equal((await page.textContent('#report')).includes('null'), false);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight), true);
+  await page.screenshot({ path: path.join(shots, '5-deshecho.png') });
+
+  // 7. Lote grande con progreso visible.
+  const big = path.join(root, 'grande');
+  fs.mkdirSync(big);
+  for (let i = 0; i < 1500; i++) fs.writeFileSync(path.join(big, `snoopy_${i}.stl`), 'x');
+  const progressSeen = page.evaluate(() => new Promise((resolve) => {
+    const stop = window.api.onProgress((d, t) => { if (d > 0 && d < t) { stop(); resolve(true); } });
+    setTimeout(() => resolve(false), 60000);
+  }));
+  const shot = (async () => {
+    await page.waitForSelector('#progress:not([hidden])');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(shots, '6-durante-lote.png') });
+  })();
+  await page.evaluate((p) => runOrganize([p]), big);
+  await shot;
+  assert.equal(await progressSeen, true);
+  assert.equal(fs.readdirSync(path.join(baseDir, 'Caricaturas')).length, 1500);
+
+  assert.deepEqual(errors, []);
+  await app.close();
+  console.log('SMOKE OK — capturas en', shots);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

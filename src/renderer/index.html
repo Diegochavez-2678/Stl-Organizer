@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Organizador de modelos 3D</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Organizador de modelos 3D</h1>
+    <div class="base" id="base" hidden>
+      <span class="base-label">Se acomodan en</span>
+      <button class="base-path" id="open-base" title="Abrir la carpeta en el Explorador"></button>
+      <button class="link" id="change-base">Cambiar</button>
+    </div>
+  </header>
+
+  <section class="setup" id="setup" hidden>
+    <div class="setup-plate" aria-hidden="true"></div>
+    <h2>¿Dónde quieres guardar tus modelos?</h2>
+    <p>Elige una carpeta. Dentro se crearán las carpetas de cada categoría.</p>
+    <button class="primary" id="choose-base">Elegir carpeta</button>
+  </section>
+
+  <main class="workspace" id="workspace" hidden>
+    <section class="bench">
+      <div class="plate" id="plate" tabindex="0" role="button"
+           aria-label="Suelta aquí tus archivos STL o 3MF, o pulsa Enter para elegirlos">
+        <div class="plate-layers" id="layers" aria-hidden="true"></div>
+        <div class="plate-copy" id="plate-copy">
+          <p class="plate-title">Suelta aquí tus modelos</p>
+          <p class="plate-sub">Archivos .stl y .3mf, o carpetas completas</p>
+          <button class="ghost" id="pick">Elegir archivos</button>
+        </div>
+        <div class="plate-progress" id="progress" hidden>
+          <p class="progress-count" id="progress-count"></p>
+          <p class="plate-sub">acomodando…</p>
+        </div>
+        <input type="file" id="file-input" multiple accept=".stl,.3mf" hidden>
+      </div>
+
+      <section class="report" id="report" aria-live="polite">
+        <p class="empty">Aquí verás a dónde fue cada archivo.</p>
+      </section>
+    </section>
+
+    <aside class="rack">
+      <div class="rack-head">
+        <h2>Categorías</h2>
+        <p class="hint">Si un nombre coincide con varias, gana la de más arriba. Separa las palabras con comas.</p>
+      </div>
+      <ol class="rules" id="rules"></ol>
+      <p class="rules-error" id="rules-error" role="alert" hidden></p>
+      <button class="add" id="add-rule">Nueva categoría</button>
+    </aside>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
