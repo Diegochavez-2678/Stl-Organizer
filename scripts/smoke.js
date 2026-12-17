@@ -114,7 +114,11 @@ async function main() {
   // 5b2. Mover por IPC: a otra carpeta, deshacer, nombre inválido.
   const folders = await page.evaluate(() => window.api.listFolders());
   assert.ok(folders.includes('Caricaturas') && folders.includes('Sin clasificar'), 'listFolders');
+  assert.ok(folders.includes('Naves') && !fs.existsSync(path.join(baseDir, 'Naves')), 'categoría sin carpeta aparece como destino');
   const rara = path.join(baseDir, 'Sin clasificar', 'pieza_rara.stl');
+  const toNaves = await page.evaluate((f) => window.api.moveFile(f, 'Naves'), rara);
+  assert.ok(fs.existsSync(path.join(baseDir, 'Naves', 'pieza_rara.stl')), 'mover a categoría vacía crea su carpeta');
+  await page.evaluate((m) => window.api.undoMove(m), toNaves);
   const mv = await page.evaluate((f) => window.api.moveFile(f, 'Llaveros'), rara);
   assert.ok(fs.existsSync(path.join(baseDir, 'Llaveros', 'pieza_rara.stl')) && !fs.existsSync(rara), 'movido por IPC');
   await page.evaluate((m) => window.api.undoMove(m), mv);

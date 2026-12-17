@@ -53,4 +53,13 @@ async function listFolders(baseDir, fsImpl = fs.promises) {
   return entries.filter((e) => e.isDirectory()).map((e) => e.name).sort((a, b) => a.localeCompare(b, 'es'));
 }
 
-module.exports = { NO_CATEGORY, scanLibrary, summarize, filterFiles, listFolders };
+// Destinos de "Mover a…": las carpetas que existen más las categorías que aún no tienen carpeta
+// (se crea al mover). Sin repetir por mayúsculas: gana el nombre de la carpeta real.
+async function listMoveTargets(baseDir, rules, fsImpl = fs.promises) {
+  const folders = await listFolders(baseDir, fsImpl);
+  const seen = new Set(folders.map((n) => n.toLowerCase()));
+  const missing = (rules ?? []).map((r) => String(r?.name ?? '').trim()).filter((n) => n && !seen.has(n.toLowerCase()));
+  return [...folders, ...missing].sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+module.exports = { NO_CATEGORY, scanLibrary, summarize, filterFiles, listFolders, listMoveTargets };

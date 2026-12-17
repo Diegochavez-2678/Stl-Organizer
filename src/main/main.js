@@ -6,7 +6,7 @@ const { readUninstallEntries } = require('./uninstall-entries');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
-const { scanLibrary, listFolders } = require('../core/library');
+const { scanLibrary, listMoveTargets } = require('../core/library');
 const { detectSlicers, preferredSlicer, launchSlicer } = require('../core/slicers');
 const { organize } = require('../core/organize');
 const { undoBatch, remainingAfterUndo, retargetBatch } = require('../core/undo');
@@ -184,8 +184,8 @@ async function checkedModel(filePath) {
 
 // ---- Mover a otra carpeta (mismo candado que Ordenar) ----
 ipcMain.handle('library:folders', async () => {
-  const { baseDir } = await loadConfig(CONFIG());
-  return baseDir ? listFolders(baseDir) : [];
+  const { baseDir, rules } = await loadConfig(CONFIG());
+  return baseDir ? listMoveTargets(baseDir, rules) : [];
 });
 
 // El historial y el último lote de Ordenar siguen al archivo movido a mano.

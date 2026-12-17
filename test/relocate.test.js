@@ -153,3 +153,13 @@ test('el registro de movimientos solo deja deshacer lo que la app movió', () =>
   assert.throws(() => log.take({ from: '1', to: '2' }), /ya no se puede deshacer/, 'guarda solo los últimos');
   assert.throws(() => log.take(null), /ya no se puede deshacer/);
 });
+
+test('los destinos incluyen las categorías que aún no tienen carpeta', async () => {
+  const { listMoveTargets } = require('../src/core/library');
+  const { base, put } = setup();
+  put('Llaveros/a.stl');
+  put('caricaturas/b.stl');
+  const rules = [{ name: 'Navidad', keywords: ['navidad'] }, { name: 'Caricaturas', keywords: ['snoopy'] }];
+  assert.deepEqual(await listMoveTargets(base, rules), ['caricaturas', 'Llaveros', 'Navidad']);
+  assert.deepEqual(await listMoveTargets(base, undefined), ['caricaturas', 'Llaveros']);
+});
