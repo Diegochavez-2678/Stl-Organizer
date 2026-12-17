@@ -39,6 +39,13 @@ async function main() {
   const names = ['Snoopy_casa.stl', 'voleiball_trofeo.3MF', 'cliker_teclado.stl', 'llavero_snoopy.stl',
     'Llavero luna.3mf', 'personalizado_ana.stl', 'pieza_rara.stl', 'leeme.txt'];
   const paths = names.map((n) => { const p = path.join(inbox, n); fs.writeFileSync(p, n); return p; });
+  // Un STL real (cubo) para comprobar que la miniatura se dibuja.
+  const cube = Buffer.alloc(84 + 50 * 12);
+  cube.writeUInt32LE(12, 80);
+  const V = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
+  [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6], [1, 2, 6], [1, 6, 5], [0, 4, 7], [0, 7, 3]]
+    .forEach((t, i) => t.forEach((vi, k) => V[vi].forEach((c, j) => cube.writeFloatLE(c * 10, 84 + i * 50 + 12 + k * 12 + j * 4))));
+  fs.writeFileSync(path.join(inbox, 'llavero_snoopy.stl'), cube);
 
   app = await launch();
   page = await app.firstWindow();
@@ -117,6 +124,32 @@ async function main() {
   await page.waitForSelector('#explore:not([hidden])');
   assert.equal(await page.getAttribute('.nav-item.active', 'data-section'), 'explorar');
   assert.equal(await page.getAttribute('#explore', 'data-category'), 'Caricaturas');
+  // Explorar: filtros, búsqueda y miniatura dibujada.
+  await page.waitForSelector('#explore .card');
+  assert.equal(await page.locator('#explore .card').count(), 2, 'Caricaturas tiene 2');
+  await page.click('#explore .cat[data-category=""]');
+  await page.waitForFunction(() => document.querySelectorAll('#explore .card').length === 7);
+  await page.fill('#explore-search', 'snoopy');
+  await page.waitForFunction(() => document.querySelectorAll('#explore .card').length === 2);
+  await page.fill('#explore-search', 'LLAVERO');
+  await page.click('#explore .type-btn[data-type="3mf"]');
+  await page.waitForFunction(() => document.querySelectorAll('#explore .card').length === 1);
+  assert.match(await page.textContent('#explore .card'), /Llavero luna\.3mf/);
+  await page.fill('#explore-search', 'zzz');
+  await page.waitForSelector('#explore .explore-empty:has-text("Nada coincide")');
+  await page.fill('#explore-search', '');
+  await page.click('#explore .type-btn[data-type="all"]');
+  await page.waitForFunction(() => document.querySelectorAll('#explore .card').length === 7);
+  const cubeImg = page.locator('#explore .card:has-text("llavero_snoopy.stl") img');
+  await page.waitForFunction(
+    () => [...document.querySelectorAll('#explore .card')].some((c) => c.textContent.includes('llavero_snoopy.stl')
+      && c.querySelector('img').complete && c.querySelector('img').naturalWidth > 0),
+    null, { timeout: 10000 },
+  );
+  assert.match(await cubeImg.getAttribute('src'), /^thumb:/, 'el cubo usa su miniatura dibujada');
+  assert.match(await page.textContent('#explore .card:has-text("llavero_snoopy.stl") .open-main'), /^Abrir en \S/);
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: path.join(shots, '3d-explorar.png') });
   await page.click('#open-settings');
   await page.waitForSelector('#settings .slicer');
   assert.equal(await page.locator('#settings .slicer').count(), 3);
@@ -161,6 +194,18 @@ async function main() {
   assert.match(await page.textContent('.report h2'), /^1,500 archivos acomodados$/);
   assert.equal(await progressSeen, true);
   assert.equal(fs.readdirSync(path.join(baseDir, 'Caricaturas')).length, 1500);
+
+  // Explorar con 1 500 archivos: 300 tarjetas, botón para más, ventana fluida.
+  await page.click('.nav-item[data-section="explorar"]');
+  await page.click('#explore .cat[data-category=""]');
+  await page.waitForFunction(() => document.querySelectorAll('#explore .card').length === 300);
+  assert.match(await page.textContent('#explore .more'), /Mostrar 300 más/);
+  const t0 = Date.now();
+  await page.evaluate(() => 1);
+  assert.ok(Date.now() - t0 < 1000, 'la ventana responde mientras se generan miniaturas');
+  await page.click('#explore .more');
+  await page.waitForFunction(() => document.querySelectorAll('#explore .card').length === 600);
+  await page.click('.nav-item[data-section="ordenar"]');
 
   assert.deepEqual(errors, []);
   await app.close();

@@ -126,7 +126,8 @@ function createThumbnailer({ cacheDir, getBaseDir }) {
     try {
       stat = await fs.stat(file);
     } catch {
-      return new Response('no encontrado', { status: 404 });
+      // Dentro de la base pero ya no existe (se movió o borró): ícono genérico.
+      return genericIcon(file);
     }
     if (stat.size > MAX_RENDER_BYTES) return genericIcon(file);
 
