@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol } = require('electron');
+const { createThumbnailer } = require('./thumbnailer');
 const path = require('node:path');
 const { organize } = require('../core/organize');
 const { undoBatch, remainingAfterUndo } = require('../core/undo');
@@ -12,6 +13,11 @@ const dataFile = (name) => path.join(app.getPath('userData'), name);
 const CONFIG = () => dataFile('config.json');
 const LAST_BATCH = () => dataFile('last-batch.json');
 const HISTORY = () => dataFile('history.json');
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'thumb', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
+let thumbnailer;
 
 let win;
 let busy = false;
@@ -48,6 +54,10 @@ function createWindow() {
   });
   // Que soltar un archivo fuera de la zona no navegue a él.
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.on('closed', () => {
+    thumbnailer?.destroy();
+    app.quit();
+  });
 }
 
 async function runExclusive(fn) {
@@ -129,5 +139,13 @@ ipcMain.handle('undo', () =>
 
 ipcMain.handle('batch:last', () => loadLastBatch(LAST_BATCH()));
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  thumbnailer = createThumbnailer({
+    cacheDir: dataFile('thumbs'),
+    getBaseDir: async () => (await loadConfig(CONFIG())).baseDir,
+  });
+  protocol.handle('thumb', (req) => thumbnailer.handle(req));
+  createWindow();
+});
+// La ventana oculta de miniaturas no cuenta: al cerrar la principal se sale.
 app.on('window-all-closed', () => app.quit());
