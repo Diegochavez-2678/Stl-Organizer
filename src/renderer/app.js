@@ -290,15 +290,22 @@ function applyRuleFilter() {
     if (rows[i]) rows[i].hidden = !ok;
     if (ok) shown += 1;
   });
-  const used = new Set(state.rules.map((r) => window.Filter.ruleLetter(r.name)));
-  for (const b of $('rules-letters').children) {
-    const letter = b.dataset.letter;
-    b.disabled = letter !== '' && !used.has(letter);
-    b.setAttribute('aria-pressed', String((ruleFilter.letter ?? '') === letter));
-  }
+  updateLetters();
   $('rules-filter-note').hidden = !isFiltering();
   $('rules-empty').hidden = shown > 0;
   document.querySelector('.rack').classList.toggle('filtering', isFiltering());
+}
+
+// Letras habilitadas según las categorías; una sola parada de Tab (la letra elegida).
+function updateLetters() {
+  const used = new Set(state.rules.map((r) => window.Filter.ruleLetter(r.name)));
+  for (const b of $('rules-letters').children) {
+    const letter = b.dataset.letter;
+    const pressed = (ruleFilter.letter ?? '') === letter;
+    b.disabled = letter !== '' && !used.has(letter);
+    b.setAttribute('aria-pressed', String(pressed));
+    b.tabIndex = pressed ? 0 : -1;
+  }
 }
 
 function setupRuleFilter() {
@@ -314,6 +321,18 @@ function setupRuleFilter() {
       applyRuleFilter();
     },
   })));
+  $('rules-letters').addEventListener('keydown', (e) => {
+    const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: 'first', End: 'last' };
+    if (!(e.key in keys)) return;
+    e.preventDefault();
+    const enabled = [...$('rules-letters').children].filter((b) => !b.disabled);
+    const at = enabled.indexOf(document.activeElement);
+    const step = keys[e.key];
+    const next = step === 'first' ? enabled[0]
+      : step === 'last' ? enabled.at(-1)
+      : enabled[(at + step + enabled.length) % enabled.length];
+    next?.focus();
+  });
   $('rules-search').addEventListener('input', (e) => {
     ruleFilter.query = e.target.value;
     applyRuleFilter();
@@ -336,9 +355,16 @@ function ruleRow(rule, i) {
     'aria-label': `Nombre de la categoría ${i + 1}`,
     spellcheck: 'false',
   });
-  name.addEventListener('change', () => {
+  const saveName = async () => {
     state.rules[i].name = name.value;
-    persistRules();
+    const ok = await persistRules();
+    updateLetters();
+    kw.setAttribute('aria-label', `Nombres de filtrado de ${name.value.trim()}`);
+    return ok;
+  };
+  name.addEventListener('change', () => {
+    if (name.dataset.saving) return;
+    saveName();
   });
 
   // Nombres de filtrado como etiquetas: se escribe uno, Enter, y el campo queda listo para otro.
@@ -381,17 +407,30 @@ function ruleRow(rule, i) {
       e.preventDefault();
       commitWord();
     } else if (e.key === 'Backspace' && kw.value === '' && state.rules[i].keywords.length) {
+      if (e.repeat) return e.preventDefault(); // mantener la tecla no borra en cadena
       e.preventDefault();
       setKeywords(state.rules[i].keywords.slice(0, -1));
     }
   });
+  kw.addEventListener('paste', () => setTimeout(() => { if (kw.value.includes(',')) commitWord(); }));
   // Al salir con texto pendiente se guarda, sin robar el foco a donde el usuario fue.
   kw.addEventListener('blur', () => { if (kw.value.trim()) commitWord(false); });
-  name.addEventListener('keydown', (e) => {
+  name.addEventListener('keydown', async (e) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    name.blur(); // dispara 'change' y guarda el nombre
-    kw.focus();
+    name.dataset.saving = '1';
+    kw.focus(); // de inmediato, para no perder lo que se escriba mientras se guarda
+    const ok = await saveName();
+    delete name.dataset.saving;
+    if (!ok) return name.focus(); // nombre inválido: regresa para corregirlo
+    // Si el guardado redibujó la lista (por ejemplo, al quitar espacios), seguir en la fila nueva.
+    if (!kw.isConnected) {
+      const fresh = $('rules').children[i]?.querySelector('.kw-input');
+      if (fresh) {
+        fresh.value = kw.value;
+        fresh.focus();
+      }
+    }
   });
   const kwBox = el('div', { class: 'kw-box', onclick: (e) => { if (e.target === kwBox) kw.focus(); } }, [chips, kw]);
 
@@ -469,17 +508,23 @@ function addCategoryLocally(name) {
   renderRules();
 }
 
+// Guarda y devuelve si se pudo. Si mientras tanto hubo otra edición, no pisa la lista local:
+// ese cambio ya va en su propio guardado.
 async function persistRules() {
   const errorBox = $('rules-error');
+  const before = JSON.stringify(state.rules);
   try {
-    const before = JSON.stringify(state.rules);
-    state.rules = await api.saveRules(state.rules);
+    const saved = await api.saveRules(state.rules);
     errorBox.hidden = true;
+    if (JSON.stringify(state.rules) !== before) return true;
+    state.rules = saved;
     // Redibujar solo si el guardado cambió algo (espacios, palabras vacías), para no perder el foco.
-    if (JSON.stringify(state.rules) !== before) renderRules();
+    if (JSON.stringify(saved) !== before) renderRules();
+    return true;
   } catch (err) {
     errorBox.textContent = `${cleanError(err)} No se guardó el cambio.`;
     errorBox.hidden = false;
+    return false;
   }
 }
 

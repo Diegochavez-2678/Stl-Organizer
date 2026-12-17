@@ -112,6 +112,54 @@ async function main() {
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'rules-search', 'el foco no regresa al campo de etiquetas');
   assert.deepEqual(await navesRow.locator('.chip > span').allTextContents(), ['nave', 'ship', 'pendiente']);
   await navesRow.locator('.chip-x[aria-label="Quitar pendiente"]').click();
+  // Pegar "x, y" crea las dos etiquetas al momento.
+  await navesRow.locator('.kw-input').evaluate((inp) => { inp.focus(); inp.value = 'pegado1, pegado2'; inp.dispatchEvent(new Event('paste')); });
+  await page.waitForFunction(() => [...document.querySelectorAll('#rules .rule:last-child .chip > span')].map((c) => c.textContent).includes('pegado2'));
+  // Mantener Backspace (repetición de tecla) no borra etiquetas en cadena.
+  await navesRow.locator('.kw-input').evaluate((inp) => {
+    inp.focus();
+    inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
+    for (let k = 0; k < 3; k++) inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', repeat: true, bubbles: true, cancelable: true }));
+  });
+  assert.deepEqual(await navesRow.locator('.chip > span').allTextContents(), ['nave', 'ship', 'pegado1'], 'una sola etiqueta borrada');
+  await navesRow.locator('.chip-x[aria-label="Quitar pegado1"]').click();
+  // Guardados que se cruzan no pierden etiquetas recién agregadas.
+  const kept = await page.evaluate(async () => {
+    const kws = () => state.rules.at(-1).keywords;
+    kws().push('r1');
+    const p1 = persistRules();
+    kws().push('r2');
+    const p2 = persistRules();
+    await p1;
+    kws().push('r3');
+    await p2;
+    const out = [...kws()];
+    state.rules.at(-1).keywords = kws().filter((w) => !/^r\d$/.test(w));
+    await persistRules();
+    renderRules();
+    return out;
+  });
+  assert.deepEqual(kept.slice(-3), ['r1', 'r2', 'r3'], 'guardados cruzados conservan la última edición');
+  // Enter en un nombre inválido no avanza; al renombrar se actualizan las letras.
+  const navesName = page.locator('#rules .rule').last().locator('.name-input');
+  await navesName.fill('Mal?');
+  await navesName.press('Enter');
+  await page.waitForSelector('#rules-error:not([hidden])');
+  assert.ok(await page.evaluate(() => document.activeElement?.classList.contains('name-input')), 'con nombre inválido el foco se queda en el nombre');
+  await navesName.fill('Quesos');
+  await navesName.press('Enter');
+  await page.waitForSelector('#rules-error', { state: 'hidden' });
+  assert.ok(await page.evaluate(() => document.activeElement?.classList.contains('kw-input')), 'Enter pasa a las etiquetas');
+  assert.ok(!(await page.isDisabled('#rules-letters button[data-letter="Q"]')), 'la Q se habilita al renombrar');
+  await page.locator('#rules .rule').last().locator('.name-input').fill('Naves');
+  await page.locator('#rules .rule').last().locator('.name-input').press('Tab');
+  await page.waitForTimeout(200);
+  assert.ok(await page.isDisabled('#rules-letters button[data-letter="Q"]'), 'la Q se apaga al quitar Quesos');
+  // Letras: una sola parada de Tab y flechas para moverse.
+  assert.equal(await page.locator('#rules-letters button[tabindex="0"]').count(), 1, 'una sola letra en el orden de Tab');
+  await page.focus('#rules-letters button[data-letter=""]');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset.letter), 'C', 'la flecha salta letras apagadas');
   await page.waitForTimeout(300);
   const saved = JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8'));
   assert.deepEqual(saved.rules.at(-1), { name: 'Naves', keywords: ['nave', 'ship'] });
