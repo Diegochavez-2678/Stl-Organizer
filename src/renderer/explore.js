@@ -17,13 +17,28 @@ const explore = {
 };
 
 let toastTimer;
-function toast(text) {
+// Aviso abajo de la ventana; con `action` muestra un botón (por ejemplo "Deshacer").
+function toast(text, action) {
   const box = $('toast');
-  box.textContent = text;
+  const parts = [el('span', { text })];
+  if (action) {
+    parts.push(el('button', {
+      class: 'toast-undo',
+      text: action.label,
+      onclick: () => {
+        box.hidden = true;
+        action.run();
+      },
+    }));
+  }
+  box.replaceChildren(...parts);
   box.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { box.hidden = true; }, 6000);
+  toastTimer = setTimeout(() => { box.hidden = true; }, action ? 9000 : 6000);
 }
+
+const parentName = (p) => p.split(/[\\/]/).slice(-2, -1)[0];
+const baseName = (p) => p.split(/[\\/]/).pop();
 
 function fmtSize(bytes) {
   if (bytes < 1024 * 1024) return `${fmt(Math.max(1, Math.round(bytes / 1024)))} KB`;
@@ -87,7 +102,7 @@ function buildExplore() {
   ]));
 
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('.open-menu, .open-more')) closeMenus();
+    if (!e.target.closest('.open-menu, .open-more, .move-menu, .move-btn')) closeMenus();
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
   explore.built = true;
@@ -176,11 +191,20 @@ function card(f) {
   return el('li', { class: 'card' }, [
     el('div', { class: 'card-thumb' }, thumbImg(f, 'card-img')),
     el('div', { class: 'card-body' }, body),
-    el('div', { class: 'card-actions' }, [openControl(f), el('button', {
-      class: 'link small',
-      text: 'Mostrar en carpeta',
-      onclick: () => api.revealFile(f.path).catch((err) => toast(cleanError(err))),
-    })]),
+    el('div', { class: 'card-actions' }, [openControl(f), el('div', { class: 'card-links' }, [
+      el('button', {
+        class: 'link small move-btn',
+        text: 'Mover a…',
+        'aria-haspopup': 'menu',
+        'aria-expanded': 'false',
+        onclick: (e) => toggleMoveMenu(f, e.currentTarget),
+      }),
+      el('button', {
+        class: 'link small',
+        text: 'Mostrar en carpeta',
+        onclick: () => api.revealFile(f.path).catch((err) => toast(cleanError(err))),
+      }),
+    ])]),
   ]);
 }
 
@@ -232,6 +256,88 @@ function closeMenus() {
     m.hidden = true;
     m.parentElement.querySelector('.open-more')?.setAttribute('aria-expanded', 'false');
   }
+  for (const m of document.querySelectorAll('.move-menu')) m.remove();
+  for (const b of document.querySelectorAll('.move-btn[aria-expanded="true"]')) b.setAttribute('aria-expanded', 'false');
+}
+
+/* ---------- Mover a… ---------- */
+
+async function toggleMoveMenu(f, btn) {
+  const wasOpen = btn.getAttribute('aria-expanded') === 'true';
+  closeMenus();
+  if (wasOpen) return;
+  btn.setAttribute('aria-expanded', 'true');
+  let folders;
+  try {
+    folders = await api.listFolders();
+  } catch (err) {
+    toast(cleanError(err));
+    return;
+  }
+  const current = parentName(f.path).toLowerCase();
+  const error = el('p', { class: 'move-error', role: 'alert', hidden: '' });
+  const input = el('input', { id: 'new-folder-input', type: 'text', placeholder: 'Nombre de la carpeta', 'aria-label': 'Nombre de la carpeta nueva' });
+  const create = el('button', { class: 'create-move', text: 'Crear y mover' });
+  const form = el('form', { class: 'new-folder-form', hidden: '' }, [input, create]);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    doMove(f, input.value, error);
+  });
+  const items = folders
+    .filter((name) => name.toLowerCase() !== current)
+    .map((name) => {
+      const sw = el('span', { class: 'swatch' });
+      sw.style.background = colorForCategory(name, state.rules);
+      return el('li', { role: 'none' }, el('button', {
+        class: 'move-to',
+        role: 'menuitem',
+        onclick: () => doMove(f, name, error),
+      }, [sw, name]));
+    });
+  const menu = el('div', { class: 'move-menu', role: 'menu', 'aria-label': `Mover ${f.name} a` }, [
+    el('p', { class: 'move-title', text: 'Mover a' }),
+    el('ul', {}, items),
+    el('button', {
+      class: 'new-folder',
+      text: 'Nueva carpeta…',
+      onclick: (e) => {
+        e.currentTarget.hidden = true;
+        form.hidden = false;
+        input.focus();
+      },
+    }),
+    form,
+    error,
+  ]);
+  btn.closest('.card-actions').append(menu);
+  menu.scrollIntoView({ block: 'nearest' });
+  (menu.querySelector('.move-to') ?? menu.querySelector('.new-folder')).focus();
+}
+
+async function doMove(f, folder, errorBox) {
+  let moved;
+  try {
+    moved = await api.moveFile(f.path, folder);
+  } catch (err) {
+    errorBox.textContent = cleanError(err);
+    errorBox.hidden = false;
+    return;
+  }
+  closeMenus();
+  const as = moved.renamed ? ` como ${baseName(moved.to)}` : '';
+  toast(`Movido a ${moved.folder}${as}`, { label: 'Deshacer', run: () => undoMove(moved) });
+  loadExplore();
+}
+
+async function undoMove(moved) {
+  try {
+    const back = await api.undoMove(moved);
+    const as = back.renamed ? ` como ${baseName(back.to)}` : '';
+    toast(`Regresó a ${parentName(back.to)}${as}`);
+  } catch (err) {
+    toast(cleanError(err));
+  }
+  loadExplore();
 }
 
 async function loadExplore() {

@@ -161,6 +161,31 @@ async function main() {
   assert.match(await page.textContent('#explore .card:has-text("llavero_snoopy.stl") .open-main'), /^Abrir en \S/);
   await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(shots, '3d-explorar.png') });
+
+  // "Mover a…" desde la tarjeta: carpeta existente, deshacer, nombre inválido y carpeta nueva.
+  const rc = '#explore .card:has-text("pieza_rara.stl")';
+  await page.click(`${rc} .move-btn`);
+  await page.click(`${rc} .move-menu .move-to:has-text("Llaveros")`);
+  await page.waitForSelector('#toast:has-text("Movido a Llaveros")');
+  assert.ok(fs.existsSync(path.join(baseDir, 'Llaveros', 'pieza_rara.stl')));
+  await page.click('#toast .toast-undo');
+  await page.waitForSelector('#toast:has-text("Regresó a Sin clasificar")');
+  assert.ok(fs.existsSync(rara));
+  await page.waitForSelector(rc);
+  await page.click(`${rc} .move-btn`);
+  await page.click(`${rc} .move-menu .new-folder`);
+  await page.fill('#new-folder-input', 'CON');
+  await page.click(`${rc} .move-menu .create-move`);
+  await page.waitForSelector(`${rc} .move-error:has-text("reservado")`);
+  assert.ok(fs.existsSync(rara), 'con nombre inválido no se mueve');
+  await page.fill('#new-folder-input', 'Piezas raras');
+  await page.screenshot({ path: path.join(shots, '3e-mover.png') });
+  await page.click(`${rc} .move-menu .create-move`);
+  await page.waitForSelector('#toast:has-text("Movido a Piezas raras")');
+  assert.ok(fs.existsSync(path.join(baseDir, 'Piezas raras', 'pieza_rara.stl')));
+  await page.click('#toast .toast-undo');
+  await page.waitForSelector('#toast:has-text("Regresó a Sin clasificar")');
+  assert.ok(fs.existsSync(rara));
   await page.click('#open-settings');
   await page.waitForSelector('#settings .slicer');
   assert.equal(await page.locator('#settings .slicer').count(), 3);
@@ -218,6 +243,18 @@ async function main() {
   assert.ok(Date.now() - t0 < 1000, 'la ventana responde mientras se generan miniaturas');
   await page.click('#explore .more');
   await page.waitForFunction(() => document.querySelectorAll('#explore .card').length === 600);
+
+  // Inicio con más de 10 categorías: muestra 10 y cuenta el resto.
+  for (let i = 1; i <= 11; i++) {
+    const d = path.join(baseDir, `Extra ${String(i).padStart(2, '0')}`);
+    fs.mkdirSync(d);
+    fs.writeFileSync(path.join(d, `e${i}.stl`), 'x');
+  }
+  await page.click('.nav-item[data-section="inicio"]');
+  await page.waitForSelector('#home .strands-more');
+  assert.equal(await page.locator('#home .strand').count(), 10);
+  assert.match(await page.textContent('#home .strands-more'), /y 2 categorías más/);
+  await page.screenshot({ path: path.join(shots, '7-inicio-top10.png') });
   await page.click('.nav-item[data-section="ordenar"]');
 
   assert.deepEqual(errors, []);

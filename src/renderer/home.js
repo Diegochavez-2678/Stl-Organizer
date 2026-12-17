@@ -30,9 +30,8 @@ async function renderHome() {
   }
   if (run !== homeRun) return;
 
-  const counts = new Map();
-  for (const f of lib.files) counts.set(f.category, (counts.get(f.category) ?? 0) + 1);
-  const cats = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
+  const { shown, rest } = window.Filter.topCategories(lib.files, 10);
+  const cats = shown.map((c) => [c.category, c.count]);
   const max = cats.length ? cats[0][1] : 1;
 
   const head = el('header', { class: 'sec-head' }, [
@@ -87,7 +86,12 @@ async function renderHome() {
 
   box.replaceChildren(head, el('div', { class: 'home-grid' }, [
     el('section', { class: 'panel', 'aria-labelledby': 'cats-title' }, [
-      el('h3', { id: 'cats-title', text: 'Por categoría' }), strands, notes,
+      el('h3', { id: 'cats-title', text: 'Por categoría' }), strands,
+      rest > 0 ? el('p', { class: 'strands-more' }, [
+        `y ${plural(rest, 'categoría más', 'categorías más')}`,
+        el('button', { class: 'link', text: 'Ver todas en Explorar', onclick: () => showSection('explorar', { category: null }) }),
+      ]) : null,
+      notes,
     ]),
     el('section', { class: 'panel', 'aria-labelledby': 'recent-title' }, [
       el('h3', { id: 'recent-title', text: 'Agregados recientemente' }), recentBlock,

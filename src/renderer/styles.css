@@ -643,3 +643,56 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   .cats ul { display: flex; gap: 0.25rem; overflow-x: auto; }
   .cat { width: auto; white-space: nowrap; }
 }
+
+/* ---------- Mover a… ---------- */
+.card-actions { position: relative; }
+.card-links { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; }
+.move-menu {
+  position: absolute;
+  left: 0.6rem;
+  right: 0.6rem;
+  top: calc(100% - 0.5rem);
+  z-index: 6;
+  max-height: 22rem;
+  overflow: auto;
+  padding: 0.4rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  box-shadow: 0 8px 22px rgba(20, 30, 50, 0.2);
+}
+.move-title { margin: 0.1rem 0.4rem 0.3rem; color: var(--ink-soft); font-size: 0.85rem; }
+.move-menu ul { list-style: none; margin: 0; padding: 0; }
+.move-to, .new-folder {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0.4rem 0.5rem;
+  text-align: left;
+}
+.move-to:hover, .move-to:focus-visible, .new-folder:hover { background: var(--frame); }
+.new-folder { color: var(--action); border-top: 1px solid var(--line); margin-top: 0.3rem; }
+.new-folder-form { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.4rem 0.2rem 0.1rem; border-top: 1px solid var(--line); margin-top: 0.3rem; }
+.new-folder-form input {
+  font: inherit;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+.new-folder-form input:focus { outline: none; border-color: var(--action); }
+.create-move { background: var(--action); color: #fff; border: none; padding: 0.4rem 0.6rem; font-size: 0.88rem; font-weight: 600; }
+.move-error { margin: 0.35rem 0.3rem 0.1rem; color: var(--bad); font-size: 0.86rem; }
+.toast { display: flex; align-items: center; gap: 1rem; }
+.toast-undo { background: none; border: 1px solid currentColor; color: inherit; padding: 0.2rem 0.7rem; font-size: 0.9rem; }
+.toast-undo:hover { background: rgba(255, 255, 255, 0.15); }
+.strands-more { margin: 0.6rem 0.4rem 0; color: var(--ink-soft); display: flex; gap: 0.6rem; align-items: baseline; flex-wrap: wrap; }
+/* La tarjeta con un menú abierto queda por encima de las vecinas y no recorta el menú. */
+.card:has(.move-menu), .card:has(.open-menu:not([hidden])) {
+  content-visibility: visible;
+  position: relative;
+  z-index: 7;
+}
