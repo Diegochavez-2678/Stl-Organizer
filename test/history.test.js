@@ -56,3 +56,13 @@ test('recentFiles solo devuelve los que siguen en la biblioteca, en orden y hast
   assert.deepEqual(recentFiles(history, files, 10).map((f) => [f.name, f.addedAt]), [['C.STL', '3'], ['a.stl', '1']]);
   assert.equal(recentFiles(history, files, 1).length, 1);
 });
+
+test('renamePath sigue al archivo y conserva la fecha', async () => {
+  const { renamePath } = require('../src/core/history');
+  const f = tmpFile();
+  await recordMoves(f, [moved('C:\\M\\Sin clasificar\\x.stl'), moved('C:\\M\\b.stl')], '2026-12-01T00:00:00.000Z');
+  await renamePath(f, 'c:\\m\\sin clasificar\\X.STL', 'C:\\M\\Llaveros\\x.stl');
+  const h = await loadHistory(f);
+  assert.deepEqual(h.map((e) => e.path).sort(), ['C:\\M\\Llaveros\\x.stl', 'C:\\M\\b.stl']);
+  assert.ok(h.every((e) => e.date === '2026-12-01T00:00:00.000Z'));
+});

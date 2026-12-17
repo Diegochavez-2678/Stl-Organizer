@@ -116,3 +116,12 @@ test('minor#4: guardados simultáneos no chocan', async () => {
   assert.equal(cfg.rules.length, 1);
   assert.deepEqual(fs.readdirSync(path.dirname(f)), ['config.json']);
 });
+
+test('validateFolderName recorta y permite Sin clasificar', () => {
+  const { validateFolderName } = require('../src/core/store');
+  assert.equal(validateFolderName(' Naves '), 'Naves');
+  assert.equal(validateFolderName('Sin clasificar'), 'Sin clasificar');
+  assert.throws(() => validateFolderName('LPT1'), /reservado de Windows/);
+  assert.throws(() => validateFolderName('a:b'), /no puede llevar/);
+  assert.throws(() => validateFolderName(''), /nombre/);
+});

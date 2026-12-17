@@ -91,19 +91,27 @@ async function saveLastBatch(file, batch) {
   await writeJson(file, batch);
 }
 
+// Reglas de Windows para un nombre de carpeta. Devuelve el nombre recortado o lanza un error en español.
+function validateFolderName(raw) {
+  const name = String(raw ?? '').trim();
+  if (!name) throw new Error('La carpeta necesita un nombre.');
+  if (/[<>:"/\\|?*\u0000-\u001f]/.test(name) || name.endsWith('.')) {
+    throw new Error(`"${name}" no puede llevar < > : " / \\ | ? * ni terminar en punto.`);
+  }
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(name)) {
+    throw new Error(`"${name}" es un nombre reservado de Windows.`);
+  }
+  return name;
+}
+
 function sanitizeRules(rules) {
   const seen = new Set();
   return rules.map((r) => {
-    const name = String(r.name ?? '').trim();
-    if (!name) throw new Error('Cada categoría necesita un nombre.');
-    if (/[<>:"/\\|?*\u0000-\u001f]/.test(name) || name.endsWith('.')) {
-      throw new Error(`"${name}" no puede llevar < > : " / \\ | ? * ni terminar en punto.`);
-    }
+    const raw = String(r.name ?? '').trim();
+    if (!raw) throw new Error('Cada categoría necesita un nombre.');
+    const name = validateFolderName(raw);
     const key = name.toLowerCase();
     if (key === UNCATEGORIZED.toLowerCase()) throw new Error(`"${UNCATEGORIZED}" es un nombre reservado.`);
-    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(name)) {
-      throw new Error(`"${name}" es un nombre reservado de Windows.`);
-    }
     if (seen.has(key)) throw new Error(`La categoría "${name}" está repetida.`);
     seen.add(key);
     const keywords = (r.keywords ?? []).map((k) => String(k).trim()).filter(Boolean);
@@ -111,4 +119,4 @@ function sanitizeRules(rules) {
   });
 }
 
-module.exports = { writeJsonQueued: writeJson, sanitizeRules, DEFAULT_RULES, loadConfig, saveConfig, loadLastBatch, saveLastBatch };
+module.exports = { writeJsonQueued: writeJson, validateFolderName, sanitizeRules, DEFAULT_RULES, loadConfig, saveConfig, loadLastBatch, saveLastBatch };

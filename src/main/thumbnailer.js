@@ -3,19 +3,10 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { readEmbeddedThumbnail, cacheKey, cachePath, MAX_RENDER_BYTES } = require('../core/thumbs');
 const { readMeshOffThread } = require('../core/mesh-thread');
+const { insideBase, isModel } = require('../core/relocate');
 
 const ICONS = path.join(__dirname, '..', 'renderer', 'icons');
 const CONCURRENCY = 2;
-
-function insideBase(file, baseDir) {
-  if (!baseDir) return false;
-  const rel = path.relative(baseDir, file);
-  return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
-}
-
-function isModel(file) {
-  return /\.(stl|3mf)$/i.test(file);
-}
 
 const READY_TIMEOUT = 15000;
 const RENDER_TIMEOUT = 30000;
@@ -198,4 +189,4 @@ function createThumbnailer({ cacheDir, getBaseDir }) {
   return { handle, destroy: renderWindow.destroy };
 }
 
-module.exports = { createThumbnailer, insideBase, isModel };
+module.exports = { createThumbnailer };

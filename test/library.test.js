@@ -101,3 +101,15 @@ test('filterFiles no modifica la lista original', async () => {
   filterFiles(files, { sort: 'size' });
   assert.deepEqual(files.map((f) => f.path), before);
 });
+
+test('topCategories muestra 10 y cuenta el resto', () => {
+  const { topCategories } = require('../src/core/filter');
+  const files = [];
+  for (let c = 0; c < 12; c++) for (let i = 0; i <= c; i++) files.push({ category: `C${String(c).padStart(2, '0')}` });
+  const { shown, rest } = topCategories(files, 10);
+  assert.equal(shown.length, 10);
+  assert.equal(rest, 2);
+  assert.deepEqual(shown[0], { category: 'C11', count: 12 });
+  assert.equal(shown[9].category, 'C02');
+  assert.equal(topCategories(files.slice(0, 6), 10).rest, 0);
+});

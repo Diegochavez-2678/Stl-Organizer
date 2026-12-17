@@ -32,5 +32,19 @@
     return out.sort(SORTS[sort] ?? SORTS.recent);
   }
 
-  return { normalize, filterFiles };
+  function summarize(files) {
+    const counts = new Map();
+    for (const f of files) counts.set(f.category, (counts.get(f.category) ?? 0) + 1);
+    return [...counts]
+      .map(([category, count]) => ({ category, count }))
+      .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category, 'es'));
+  }
+
+  // Las n categorías con más archivos y cuántas quedan fuera.
+  function topCategories(files, n = 10) {
+    const all = summarize(files);
+    return { shown: all.slice(0, n), rest: Math.max(0, all.length - n) };
+  }
+
+  return { normalize, filterFiles, summarize, topCategories };
 });

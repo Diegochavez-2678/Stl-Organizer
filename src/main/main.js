@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, protocol } = require('electron');
-const { createThumbnailer, insideBase, isModel } = require('./thumbnailer');
+const { createThumbnailer } = require('./thumbnailer');
+const { insideBase, isModel } = require('../core/relocate');
 const { readUninstallEntries } = require('./uninstall-entries');
 const path = require('node:path');
 const fs = require('node:fs');

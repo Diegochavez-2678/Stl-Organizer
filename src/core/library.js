@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { isAllowed } = require('./scan');
-const { filterFiles } = require('./filter');
+const { filterFiles, summarize } = require('./filter');
 
 const NO_CATEGORY = 'Sin categoría';
 
@@ -47,12 +47,10 @@ async function scanLibrary(baseDir, fsImpl = fs.promises) {
   return { files, unreadable };
 }
 
-function summarize(files) {
-  const counts = new Map();
-  for (const f of files) counts.set(f.category, (counts.get(f.category) ?? 0) + 1);
-  return [...counts]
-    .map(([category, count]) => ({ category, count }))
-    .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category, 'es'));
+// Carpetas de primer nivel de la base (posibles destinos de "Mover a…").
+async function listFolders(baseDir, fsImpl = fs.promises) {
+  const entries = await fsImpl.readdir(baseDir, { withFileTypes: true });
+  return entries.filter((e) => e.isDirectory()).map((e) => e.name).sort((a, b) => a.localeCompare(b, 'es'));
 }
 
-module.exports = { NO_CATEGORY, scanLibrary, summarize, filterFiles };
+module.exports = { NO_CATEGORY, scanLibrary, summarize, filterFiles, listFolders };
