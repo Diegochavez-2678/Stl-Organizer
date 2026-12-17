@@ -30,7 +30,12 @@ async function main() {
   await app.close();
 
   // 2. Con carpeta base configurada.
-  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ baseDir, rules: require('../src/core/store').DEFAULT_RULES }));
+  // Slicer falso (nunca se lanza un slicer real): existe al arrancar y se borra antes de "Abrir".
+  const fakeSlicer = path.join(root, 'orca-falso.exe');
+  fs.writeFileSync(fakeSlicer, '');
+  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({
+    baseDir, rules: require('../src/core/store').DEFAULT_RULES, slicerPaths: { orca: fakeSlicer }, preferredSlicer: 'orca',
+  }));
   const names = ['Snoopy_casa.stl', 'voleiball_trofeo.3MF', 'cliker_teclado.stl', 'llavero_snoopy.stl',
     'Llavero luna.3mf', 'personalizado_ana.stl', 'pieza_rara.stl', 'leeme.txt'];
   const paths = names.map((n) => { const p = path.join(inbox, n); fs.writeFileSync(p, n); return p; });
@@ -79,6 +84,21 @@ async function main() {
   await page.waitForTimeout(300);
   const saved = JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8'));
   assert.deepEqual(saved.rules.at(-1), { name: 'Naves', keywords: ['nave', 'ship'] });
+
+  // 5b. Biblioteca, recientes, slicers y validación de rutas (IPC v2).
+  const lib = await page.evaluate(() => window.api.scanLibrary());
+  assert.equal(lib.files.length, 7, 'la biblioteca ve los 7 acomodados');
+  assert.equal((await page.evaluate(() => window.api.recentFiles())).length, 7);
+  const slicers = await page.evaluate(() => window.api.listSlicers());
+  assert.equal(slicers.preferred, 'orca');
+  assert.equal(slicers.list.find((x) => x.id === 'orca').source, 'manual');
+  fs.rmSync(fakeSlicer);
+  const someModel = lib.files[0].path;
+  const openErr = await page.evaluate((f) => window.api.openInSlicer(f, 'orca').then(() => 'ok', (e) => e.message), someModel);
+  assert.match(openErr, /No se encontró OrcaSlicer/);
+  const revealErr = await page.evaluate(() => window.api.revealFile('C:\\Windows\\win.ini').then(() => 'ok', (e) => e.message));
+  assert.notEqual(revealErr, 'ok', 'fuera de la base se rechaza');
+  assert.match(await page.evaluate((f) => window.api.thumbUrl(f), someModel), /^thumb:\/\/f\/\?p=/);
 
   // 6. Deshacer (con un archivo cuyo lugar original quedó ocupado).
   assert.equal(await page.textContent('.undo'), 'Deshacer último acomodo');

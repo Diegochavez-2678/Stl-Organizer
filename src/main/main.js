@@ -1,9 +1,14 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, protocol } = require('electron');
-const { createThumbnailer } = require('./thumbnailer');
+const { createThumbnailer, insideBase, isModel } = require('./thumbnailer');
+const { readUninstallEntries } = require('./uninstall-entries');
 const path = require('node:path');
+const fs = require('node:fs');
+const { spawn } = require('node:child_process');
+const { scanLibrary } = require('../core/library');
+const { detectSlicers, preferredSlicer, launchSlicer } = require('../core/slicers');
 const { organize } = require('../core/organize');
 const { undoBatch, remainingAfterUndo } = require('../core/undo');
-const { recordMoves, forgetPaths } = require('../core/history');
+const { recordMoves, forgetPaths, loadHistory, recentFiles } = require('../core/history');
 const { loadConfig, saveConfig, loadLastBatch, saveLastBatch, sanitizeRules } = require('../core/store');
 
 // Permite a las pruebas de humo usar una carpeta de datos aislada.
@@ -21,6 +26,19 @@ let thumbnailer;
 
 let win;
 let busy = false;
+
+// Leer-modificar-guardar la configuración de uno en uno, para no perder cambios simultáneos.
+let configChain = Promise.resolve();
+function updateConfig(mutate) {
+  const run = configChain.then(async () => {
+    const cfg = await loadConfig(CONFIG());
+    const out = await mutate(cfg);
+    await saveConfig(CONFIG(), cfg);
+    return out;
+  });
+  configChain = run.catch(() => {});
+  return run;
+}
 
 function createWindow() {
   win = new BrowserWindow({
@@ -84,10 +102,10 @@ function progressSender() {
 ipcMain.handle('config:get', () => loadConfig(CONFIG()));
 
 ipcMain.handle('rules:save', async (_e, rules) => {
-  const cfg = await loadConfig(CONFIG());
-  cfg.rules = sanitizeRules(rules);
-  await saveConfig(CONFIG(), cfg);
-  return cfg.rules;
+  return updateConfig((cfg) => {
+    cfg.rules = sanitizeRules(rules);
+    return cfg.rules;
+  });
 });
 
 ipcMain.handle('base:choose', async () => {
@@ -96,10 +114,10 @@ ipcMain.handle('base:choose', async () => {
     properties: ['openDirectory', 'createDirectory'],
   });
   if (res.canceled || res.filePaths.length === 0) return null;
-  const cfg = await loadConfig(CONFIG());
-  cfg.baseDir = res.filePaths[0];
-  await saveConfig(CONFIG(), cfg);
-  return cfg.baseDir;
+  return updateConfig((cfg) => {
+    cfg.baseDir = res.filePaths[0];
+    return cfg.baseDir;
+  });
 });
 
 ipcMain.handle('base:open', async () => {
@@ -139,6 +157,94 @@ ipcMain.handle('undo', () =>
 
 ipcMain.handle('batch:last', () => loadLastBatch(LAST_BATCH()));
 
+// ---- Biblioteca ----
+async function libraryFiles() {
+  const { baseDir } = await loadConfig(CONFIG());
+  if (!baseDir) return { files: [], unreadable: [] };
+  return scanLibrary(baseDir);
+}
+
+ipcMain.handle('library:scan', () => libraryFiles());
+
+ipcMain.handle('library:recent', async () => {
+  const [history, { files }] = await Promise.all([loadHistory(HISTORY()), libraryFiles()]);
+  return recentFiles(history, files, 10);
+});
+
+// Solo se abren/muestran modelos que estén dentro de la carpeta base.
+async function checkedModel(filePath) {
+  const { baseDir } = await loadConfig(CONFIG());
+  if (typeof filePath !== 'string' || !isModel(filePath) || !insideBase(path.resolve(filePath), baseDir)) {
+    throw new Error('Ese archivo no está en tu carpeta de modelos.');
+  }
+  return path.resolve(filePath);
+}
+
+ipcMain.handle('file:reveal', async (_e, filePath) => {
+  shell.showItemInFolder(await checkedModel(filePath));
+});
+
+// ---- Slicers ----
+let uninstallEntries = null;
+let slicerList = null;
+
+async function refreshSlicers() {
+  uninstallEntries ??= await readUninstallEntries();
+  const cfg = await loadConfig(CONFIG());
+  slicerList = detectSlicers({ entries: uninstallEntries, manualPaths: cfg.slicerPaths, exists: fs.existsSync });
+  return slicerList;
+}
+
+async function slicerState() {
+  const list = slicerList ?? (await refreshSlicers());
+  const cfg = await loadConfig(CONFIG());
+  return { list, preferred: preferredSlicer(list, cfg.preferredSlicer)?.id ?? null };
+}
+
+ipcMain.handle('slicers:list', () => slicerState());
+
+ipcMain.handle('slicers:choose', async (_e, id) => {
+  const res = await dialog.showOpenDialog(win, {
+    title: 'Elige el programa del slicer',
+    properties: ['openFile'],
+    filters: [{ name: 'Programas', extensions: ['exe'] }],
+  });
+  if (!res.canceled && res.filePaths.length) {
+    await updateConfig((cfg) => {
+      cfg.slicerPaths = { ...cfg.slicerPaths, [id]: res.filePaths[0] };
+    });
+  }
+  return refreshSlicers();
+});
+
+ipcMain.handle('slicers:clear', async (_e, id) => {
+  await updateConfig((cfg) => {
+    const { [id]: _removed, ...rest } = cfg.slicerPaths;
+    cfg.slicerPaths = rest;
+  });
+  return refreshSlicers();
+});
+
+ipcMain.handle('slicers:prefer', async (_e, id) => {
+  await updateConfig((cfg) => {
+    cfg.preferredSlicer = typeof id === 'string' ? id : null;
+  });
+});
+
+ipcMain.handle('slicers:open', async (_e, filePath, slicerId) => {
+  const file = await checkedModel(filePath);
+  const { list, preferred } = await slicerState();
+  const slicer = list.find((x) => x.id === (slicerId ?? preferred) && x.path);
+  if (!slicer) throw new Error('No hay ningún slicer configurado. Agrégalo en Ajustes.');
+  launchSlicer(slicer, file, { exists: fs.existsSync, spawn });
+});
+
+ipcMain.handle('section:set', async (_e, section) => {
+  await updateConfig((cfg) => {
+    cfg.lastSection = section;
+  });
+});
+
 app.whenReady().then(() => {
   thumbnailer = createThumbnailer({
     cacheDir: dataFile('thumbs'),
@@ -146,6 +252,7 @@ app.whenReady().then(() => {
   });
   protocol.handle('thumb', (req) => thumbnailer.handle(req));
   createWindow();
+  refreshSlicers().catch(() => {});
 });
 // La ventana oculta de miniaturas no cuenta: al cerrar la principal se sale.
 app.on('window-all-closed', () => app.quit());

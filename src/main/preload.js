@@ -14,4 +14,14 @@ contextBridge.exposeInMainWorld('api', {
     return () => ipcRenderer.removeListener('progress', listener);
   },
   pathForFile: (file) => webUtils.getPathForFile(file),
+  scanLibrary: () => ipcRenderer.invoke('library:scan'),
+  recentFiles: () => ipcRenderer.invoke('library:recent'),
+  listSlicers: () => ipcRenderer.invoke('slicers:list'),
+  chooseSlicerPath: (id) => ipcRenderer.invoke('slicers:choose', id),
+  clearSlicerPath: (id) => ipcRenderer.invoke('slicers:clear', id),
+  setPreferredSlicer: (id) => ipcRenderer.invoke('slicers:prefer', id),
+  openInSlicer: (filePath, slicerId) => ipcRenderer.invoke('slicers:open', filePath, slicerId),
+  revealFile: (filePath) => ipcRenderer.invoke('file:reveal', filePath),
+  setLastSection: (section) => ipcRenderer.invoke('section:set', section),
+  thumbUrl: (filePath) => `thumb://f/?p=${encodeURIComponent(filePath)}`,
 });
