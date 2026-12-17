@@ -186,7 +186,9 @@ async function main() {
   assert.ok(await page.evaluate(() => document.activeElement?.classList.contains('move-btn')), 'el foco vuelve a "Mover a…"');
   await page.click(`${rc} .move-btn`);
   await page.click(`${rc} .move-menu .move-to:has-text("Llaveros")`);
+  const rulesBefore = await page.locator('#rules .rule').count();
   await page.waitForSelector('#toast:has-text("Movido a Llaveros")');
+  assert.equal(await page.locator('#rules .rule').count(), rulesBefore, 'una carpeta existente no crea categoría');
   assert.ok(fs.existsSync(path.join(baseDir, 'Llaveros', 'pieza_rara.stl')));
   await page.click('#toast .toast-undo');
   await page.waitForSelector('#toast:has-text("Regresó a Sin clasificar")');
@@ -203,6 +205,9 @@ async function main() {
   await page.click(`${rc} .move-menu .create-move`);
   await page.waitForSelector('#toast:has-text("Movido a Piezas raras")');
   assert.ok(fs.existsSync(path.join(baseDir, 'Piezas raras', 'pieza_rara.stl')));
+  const ruleNames = () => page.evaluate(() => [...document.querySelectorAll('#rules .name-input')].map((i) => i.value));
+  assert.equal((await ruleNames()).at(-1), 'Piezas raras', 'la carpeta nueva aparece como categoría');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8')).rules.at(-1).name, 'Piezas raras');
   await page.click('#toast .toast-undo');
   await page.waitForSelector('#toast:has-text("Regresó a Sin clasificar")');
   assert.ok(fs.existsSync(rara));

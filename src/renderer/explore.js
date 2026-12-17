@@ -323,7 +323,7 @@ async function toggleMoveMenu(f, btn) {
   const form = el('form', { class: 'new-folder-form', hidden: '' }, [input, create]);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    doMove(f, input.value, error);
+    doMove(f, input.value, error, { asCategory: true });
   });
   const items = folders
     .filter((name) => name.toLowerCase() !== current)
@@ -355,12 +355,12 @@ async function toggleMoveMenu(f, btn) {
   (menu.querySelector('.move-to') ?? menu.querySelector('.new-folder')).focus();
 }
 
-async function doMove(f, folder, errorBox) {
+async function doMove(f, folder, errorBox, opts) {
   if (moving) return; // un doble clic no manda dos movimientos
   moving = true;
   let moved;
   try {
-    moved = await api.moveFile(f.path, folder);
+    moved = await api.moveFile(f.path, folder, opts);
   } catch (err) {
     errorBox.textContent = cleanError(err);
     errorBox.hidden = false;
@@ -368,6 +368,7 @@ async function doMove(f, folder, errorBox) {
   } finally {
     moving = false;
   }
+  if (moved.rules) refreshRules(moved.rules);
   const hadFocus = Boolean(document.activeElement?.closest('.move-menu'));
   closeMenus();
   const as = moved.renamed ? ` como ${baseName(moved.to)}` : '';

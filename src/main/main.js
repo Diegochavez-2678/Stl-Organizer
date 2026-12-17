@@ -11,7 +11,7 @@ const { detectSlicers, preferredSlicer, launchSlicer } = require('../core/slicer
 const { organize } = require('../core/organize');
 const { undoBatch, remainingAfterUndo, retargetBatch } = require('../core/undo');
 const { recordMoves, forgetPaths, renamePath, loadHistory, recentFiles } = require('../core/history');
-const { loadConfig, saveConfig, loadLastBatch, saveLastBatch, sanitizeRules } = require('../core/store');
+const { loadConfig, saveConfig, loadLastBatch, saveLastBatch, sanitizeRules, withCategory } = require('../core/store');
 
 // Permite a las pruebas de humo usar una carpeta de datos aislada.
 if (process.env.ORGANIZADOR_USER_DATA) app.setPath('userData', process.env.ORGANIZADOR_USER_DATA);
@@ -204,13 +204,21 @@ function readableMoveError(err) {
   return new Error(why.startsWith('no se pudo mover') ? `No se pudo mover el archivo (${err.code}).` : `No se pudo mover: ${why}.`);
 }
 
-ipcMain.handle('file:move', (_e, filePath, folder) =>
+ipcMain.handle('file:move', (_e, filePath, folder, opts) =>
   runExclusive(async () => {
     const { baseDir } = await loadConfig(CONFIG());
     try {
       const moved = await relocateFile(filePath, baseDir, folder);
       await followMovedFile(moved.from, moved.to);
       moveLog.remember(moved);
+      if (opts?.asCategory) {
+        // La carpeta nueva de "Mover a…" también se vuelve categoría (sin nombres de filtrado).
+        const rules = await updateConfig((cfg) => {
+          cfg.rules = withCategory(cfg.rules, moved.folder);
+          return cfg.rules;
+        }).catch(() => null);
+        if (rules) return { ...moved, rules };
+      }
       return moved;
     } catch (err) {
       throw readableMoveError(err);

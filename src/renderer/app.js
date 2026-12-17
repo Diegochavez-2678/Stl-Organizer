@@ -371,6 +371,12 @@ function addRule() {
   input.select();
 }
 
+// Otra parte de la app (como "Mover a…") guardó categorías: mostrarlas en Ordenar.
+function refreshRules(rules) {
+  state.rules = rules;
+  renderRules();
+}
+
 async function persistRules() {
   const errorBox = $('rules-error');
   try {
