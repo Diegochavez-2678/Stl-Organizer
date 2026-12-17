@@ -111,6 +111,17 @@ async function main() {
   assert.notEqual(revealErr, 'ok', 'fuera de la base se rechaza');
   assert.match(await page.evaluate((f) => window.api.thumbUrl(f), someModel), /^thumb:\/\/f\/\?p=/);
 
+  // 5b2. Mover por IPC: a otra carpeta, deshacer, nombre inválido.
+  const folders = await page.evaluate(() => window.api.listFolders());
+  assert.ok(folders.includes('Caricaturas') && folders.includes('Sin clasificar'), 'listFolders');
+  const rara = path.join(baseDir, 'Sin clasificar', 'pieza_rara.stl');
+  const mv = await page.evaluate((f) => window.api.moveFile(f, 'Llaveros'), rara);
+  assert.ok(fs.existsSync(path.join(baseDir, 'Llaveros', 'pieza_rara.stl')) && !fs.existsSync(rara), 'movido por IPC');
+  await page.evaluate((m) => window.api.undoMove(m), mv);
+  assert.ok(fs.existsSync(rara), 'deshacer mover por IPC');
+  const conErr = await page.evaluate((f) => window.api.moveFile(f, 'CON').then(() => 'ok', (e) => e.message), rara);
+  assert.match(conErr, /reservado de Windows/);
+
   // 5c. Inicio con resumen, enlace a Explorar y Ajustes.
   await page.click('.nav-item[data-section="inicio"]');
   await page.waitForSelector('#home .strand');
@@ -188,6 +199,8 @@ async function main() {
   const running = page.evaluate((p) => runOrganize([p]), big);
   await page.waitForSelector('#progress:not([hidden])');
   await page.evaluate(() => runOrganize(['C:\otro.stl']));
+  const busyErr = await page.evaluate((f) => window.api.moveFile(f, 'Llaveros').then(() => 'ok', (e) => e.message), rara);
+  assert.match(busyErr, /acomodo en curso/);
   assert.match(await page.textContent('#notice'), /Espera a que termine/);
   await running;
   await shot;

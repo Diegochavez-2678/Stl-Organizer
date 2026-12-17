@@ -22,6 +22,9 @@ contextBridge.exposeInMainWorld('api', {
   setPreferredSlicer: (id) => ipcRenderer.invoke('slicers:prefer', id),
   openInSlicer: (filePath, slicerId) => ipcRenderer.invoke('slicers:open', filePath, slicerId),
   revealFile: (filePath) => ipcRenderer.invoke('file:reveal', filePath),
+  listFolders: () => ipcRenderer.invoke('library:folders'),
+  moveFile: (filePath, folder) => ipcRenderer.invoke('file:move', filePath, folder),
+  undoMove: (move) => ipcRenderer.invoke('file:undo-move', move),
   setLastSection: (section) => ipcRenderer.invoke('section:set', section),
   thumbUrl: (filePath) => `thumb://f/?p=${encodeURIComponent(filePath)}`,
 });

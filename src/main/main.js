@@ -1,15 +1,16 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, protocol } = require('electron');
 const { createThumbnailer } = require('./thumbnailer');
-const { insideBase, isModel } = require('../core/relocate');
+const { insideBase, isModel, relocateFile, returnFile } = require('../core/relocate');
+const { friendlyError } = require('../core/errors');
 const { readUninstallEntries } = require('./uninstall-entries');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
-const { scanLibrary } = require('../core/library');
+const { scanLibrary, listFolders } = require('../core/library');
 const { detectSlicers, preferredSlicer, launchSlicer } = require('../core/slicers');
 const { organize } = require('../core/organize');
 const { undoBatch, remainingAfterUndo } = require('../core/undo');
-const { recordMoves, forgetPaths, loadHistory, recentFiles } = require('../core/history');
+const { recordMoves, forgetPaths, renamePath, loadHistory, recentFiles } = require('../core/history');
 const { loadConfig, saveConfig, loadLastBatch, saveLastBatch, sanitizeRules } = require('../core/store');
 
 // Permite a las pruebas de humo usar una carpeta de datos aislada.
@@ -180,6 +181,42 @@ async function checkedModel(filePath) {
   }
   return path.resolve(filePath);
 }
+
+// ---- Mover a otra carpeta (mismo candado que Ordenar) ----
+ipcMain.handle('library:folders', async () => {
+  const { baseDir } = await loadConfig(CONFIG());
+  return baseDir ? listFolders(baseDir) : [];
+});
+
+function readableMoveError(err) {
+  return err?.code ? new Error(`No se pudo mover: ${friendlyError(err)}.`) : err;
+}
+
+ipcMain.handle('file:move', (_e, filePath, folder) =>
+  runExclusive(async () => {
+    const { baseDir } = await loadConfig(CONFIG());
+    try {
+      const moved = await relocateFile(filePath, baseDir, folder);
+      await renamePath(HISTORY(), moved.from, moved.to).catch(() => {});
+      return moved;
+    } catch (err) {
+      throw readableMoveError(err);
+    }
+  }),
+);
+
+ipcMain.handle('file:undo-move', (_e, move) =>
+  runExclusive(async () => {
+    const { baseDir } = await loadConfig(CONFIG());
+    try {
+      const back = await returnFile(move?.to, move?.from, baseDir);
+      await renamePath(HISTORY(), back.from, back.to).catch(() => {});
+      return back;
+    } catch (err) {
+      throw readableMoveError(err);
+    }
+  }),
+);
 
 ipcMain.handle('file:reveal', async (_e, filePath) => {
   shell.showItemInFolder(await checkedModel(filePath));
