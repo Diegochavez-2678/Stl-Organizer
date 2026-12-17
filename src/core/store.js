@@ -122,4 +122,12 @@ function sanitizeRules(rules) {
   });
 }
 
-module.exports = { writeJsonQueued: writeJson, validateFolderName, sanitizeRules, DEFAULT_RULES, loadConfig, saveConfig, loadLastBatch, saveLastBatch };
+// Agrega una categoría vacía al final (la carpeta nueva de "Mover a…"), sin duplicar.
+function withCategory(rules, name) {
+  const list = rules ?? [];
+  const key = String(name).trim().toLowerCase();
+  if (!key || key === UNCATEGORIZED.toLowerCase() || list.some((r) => r.name.toLowerCase() === key)) return rules ?? list;
+  return [...list, { name: String(name).trim(), keywords: [] }];
+}
+
+module.exports = { withCategory, writeJsonQueued: writeJson, validateFolderName, sanitizeRules, DEFAULT_RULES, loadConfig, saveConfig, loadLastBatch, saveLastBatch };

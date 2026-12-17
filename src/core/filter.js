@@ -46,5 +46,32 @@
     return { shown: all.slice(0, n), rest: Math.max(0, all.length - n) };
   }
 
-  return { normalize, filterFiles, summarize, topCategories };
+  // Letra con la que se filtra una categoría: A–Z sin acento (Ñ cuenta como N); lo demás es '#'.
+  function ruleLetter(name) {
+    const c = normalize(name).charAt(0).toUpperCase();
+    return c >= 'A' && c <= 'Z' ? c : '#';
+  }
+
+  // ¿La categoría pasa el buscador (nombre o nombres de filtrado) y la letra elegida?
+  function matchRule(rule, { query = '', letter = null } = {}) {
+    if (letter && ruleLetter(rule.name) !== letter) return false;
+    const q = normalize(query);
+    if (!q) return true;
+    return [rule.name, ...(rule.keywords ?? [])].some((t) => normalize(t).includes(q));
+  }
+
+  // Agrega uno o varios nombres de filtrado ("a, b"), sin vacíos ni repetidos.
+  function addKeywords(list, raw) {
+    const out = [...list];
+    const seen = new Set(out.map(normalize));
+    for (const part of String(raw).split(',')) {
+      const word = part.trim();
+      if (!word || seen.has(normalize(word))) continue;
+      seen.add(normalize(word));
+      out.push(word);
+    }
+    return out;
+  }
+
+  return { normalize, filterFiles, summarize, topCategories, ruleLetter, matchRule, addKeywords };
 });
