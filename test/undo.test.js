@@ -115,3 +115,36 @@ test('minor#1: deshacer marca cuando regresa con otro nombre', async () => {
   assert.equal(r.renamed, true);
   assert.equal(r.to, path.join(inbox, 'snoopy (2).stl'));
 });
+
+test('tras "Mover a…" el Deshacer del lote sigue al archivo y no toca a otro con el mismo nombre', async () => {
+  const fsx = require('node:fs');
+  const osx = require('node:os');
+  const px = require('node:path');
+  const { relocateFile } = require('../src/core/relocate');
+  const { retargetBatch } = require('../src/core/undo');
+  const root = fsx.mkdtempSync(px.join(osx.tmpdir(), 'retarget-'));
+  const inbox = px.join(root, 'Descargas');
+  const base = px.join(root, 'Modelos');
+  fsx.mkdirSync(inbox);
+  fsx.mkdirSync(px.join(base, 'Caricaturas'), { recursive: true });
+  const placed = px.join(base, 'Caricaturas', 'snoopy.stl');
+  fsx.writeFileSync(placed, 'del lote');
+  let batch = { id: 'b', date: 'd', results: [{ from: px.join(inbox, 'snoopy.stl'), to: placed, category: 'Caricaturas', status: 'moved' }] };
+
+  const moved = await relocateFile(placed, base, 'Llaveros');
+  batch = retargetBatch(batch, moved.from, moved.to);
+  fsx.writeFileSync(placed, 'otro archivo del usuario');
+
+  const res = await undoBatch(batch);
+  assert.equal(res[0].status, 'moved');
+  assert.equal(fsx.readFileSync(px.join(inbox, 'snoopy.stl'), 'utf8'), 'del lote');
+  assert.equal(fsx.readFileSync(placed, 'utf8'), 'otro archivo del usuario', 'el otro archivo se queda en la biblioteca');
+});
+
+test('retargetBatch no cambia nada si la ruta no es del lote', () => {
+  const { retargetBatch } = require('../src/core/undo');
+  const batch = { id: 'b', date: 'd', results: [{ from: 'a', to: 'C:\\M\\x.stl', status: 'moved' }] };
+  assert.equal(retargetBatch(batch, 'C:\\M\\y.stl', 'C:\\M\\z.stl'), batch);
+  assert.equal(retargetBatch(null, 'a', 'b'), null);
+  assert.equal(retargetBatch(batch, 'c:\\m\\X.STL', 'C:\\M\\L\\x.stl').results[0].to, 'C:\\M\\L\\x.stl');
+});

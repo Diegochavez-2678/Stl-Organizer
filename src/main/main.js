@@ -9,7 +9,7 @@ const { spawn } = require('node:child_process');
 const { scanLibrary, listFolders } = require('../core/library');
 const { detectSlicers, preferredSlicer, launchSlicer } = require('../core/slicers');
 const { organize } = require('../core/organize');
-const { undoBatch, remainingAfterUndo } = require('../core/undo');
+const { undoBatch, remainingAfterUndo, retargetBatch } = require('../core/undo');
 const { recordMoves, forgetPaths, renamePath, loadHistory, recentFiles } = require('../core/history');
 const { loadConfig, saveConfig, loadLastBatch, saveLastBatch, sanitizeRules } = require('../core/store');
 
@@ -188,6 +188,14 @@ ipcMain.handle('library:folders', async () => {
   return baseDir ? listFolders(baseDir) : [];
 });
 
+// El historial y el último lote de Ordenar siguen al archivo movido a mano.
+async function followMovedFile(from, to) {
+  await renamePath(HISTORY(), from, to).catch(() => {});
+  const batch = await loadLastBatch(LAST_BATCH());
+  const next = retargetBatch(batch, from, to);
+  if (next !== batch) await saveLastBatch(LAST_BATCH(), next).catch(() => {});
+}
+
 function readableMoveError(err) {
   return err?.code ? new Error(`No se pudo mover: ${friendlyError(err)}.`) : err;
 }
@@ -197,7 +205,7 @@ ipcMain.handle('file:move', (_e, filePath, folder) =>
     const { baseDir } = await loadConfig(CONFIG());
     try {
       const moved = await relocateFile(filePath, baseDir, folder);
-      await renamePath(HISTORY(), moved.from, moved.to).catch(() => {});
+      await followMovedFile(moved.from, moved.to);
       return moved;
     } catch (err) {
       throw readableMoveError(err);
@@ -210,7 +218,7 @@ ipcMain.handle('file:undo-move', (_e, move) =>
     const { baseDir } = await loadConfig(CONFIG());
     try {
       const back = await returnFile(move?.to, move?.from, baseDir);
-      await renamePath(HISTORY(), back.from, back.to).catch(() => {});
+      await followMovedFile(back.from, back.to);
       return back;
     } catch (err) {
       throw readableMoveError(err);

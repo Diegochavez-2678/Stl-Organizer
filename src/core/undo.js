@@ -37,4 +37,16 @@ function remainingAfterUndo(batch, undoResults) {
   return results.length ? { ...batch, results } : null;
 }
 
-module.exports = { undoBatch, remainingAfterUndo };
+// Si un archivo del lote se movió a mano ("Mover a…"), el Deshacer del lote debe seguirlo
+// y no llevarse otro archivo que luego ocupe su ruta vieja. Devuelve el mismo lote si no cambia.
+function retargetBatch(batch, from, to) {
+  if (!batch?.results) return batch;
+  const key = from.toLowerCase();
+  if (!batch.results.some((r) => r.status === 'moved' && r.to?.toLowerCase() === key)) return batch;
+  return {
+    ...batch,
+    results: batch.results.map((r) => (r.status === 'moved' && r.to?.toLowerCase() === key ? { ...r, to } : r)),
+  };
+}
+
+module.exports = { undoBatch, remainingAfterUndo, retargetBatch };
