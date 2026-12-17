@@ -105,6 +105,13 @@ async function main() {
   assert.deepEqual(await navesRow.locator('.chip > span').allTextContents(), ['nave', 'ship', 'a', 'b']);
   await navesRow.locator('.chip-x[aria-label="Quitar a"]').click();
   await navesRow.locator('.chip-x[aria-label="Quitar b"]').click();
+  // Salir del campo con texto pendiente: se guarda la etiqueta y el foco se va a donde se hizo clic.
+  await navesRow.locator('.kw-input').click();
+  await page.keyboard.type('pendiente');
+  await page.click('#rules-search');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'rules-search', 'el foco no regresa al campo de etiquetas');
+  assert.deepEqual(await navesRow.locator('.chip > span').allTextContents(), ['nave', 'ship', 'pendiente']);
+  await navesRow.locator('.chip-x[aria-label="Quitar pendiente"]').click();
   await page.waitForTimeout(300);
   const saved = JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8'));
   assert.deepEqual(saved.rules.at(-1), { name: 'Naves', keywords: ['nave', 'ship'] });
@@ -234,11 +241,15 @@ async function main() {
   await page.click(`${rc} .move-menu .create-move`);
   await page.waitForSelector(`${rc} .move-error:has-text("reservado")`);
   assert.ok(fs.existsSync(rara), 'con nombre inválido no se mueve');
+  await page.evaluate(() => { state.rules[0].name = 'Cosa sin guardar?'; });
   await page.fill('#new-folder-input', 'Piezas raras');
   await page.screenshot({ path: path.join(shots, '3e-mover.png') });
   await page.click(`${rc} .move-menu .create-move`);
   await page.waitForSelector('#toast:has-text("Movido a Piezas raras")');
+  // Una edición de categoría sin guardar (nombre inválido) sigue ahí tras "Crear y mover".
+  assert.equal(await page.evaluate(() => state.rules[0].name), 'Cosa sin guardar?', 'no se pierde la edición local');
   assert.ok(fs.existsSync(path.join(baseDir, 'Piezas raras', 'pieza_rara.stl')));
+  await page.evaluate(() => { state.rules[0].name = 'Caricaturas'; persistRules(); });
   const ruleNames = () => page.evaluate(() => [...document.querySelectorAll('#rules .name-input')].map((i) => i.value));
   assert.equal((await ruleNames()).at(-1), 'Piezas raras', 'la carpeta nueva aparece como categoría');
   assert.equal(JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8')).rules.at(-1).name, 'Piezas raras');

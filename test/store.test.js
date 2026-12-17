@@ -125,3 +125,13 @@ test('validateFolderName recorta y permite Sin clasificar', () => {
   assert.throws(() => validateFolderName('a:b'), /no puede llevar/);
   assert.throws(() => validateFolderName(''), /nombre/);
 });
+
+test('categoryAfterMove avisa si no se pudo guardar la categoría, sin deshacer el movimiento', async () => {
+  const { categoryAfterMove } = require('../src/core/store');
+  const ok = await categoryAfterMove(async (mutate) => mutate({ rules: [{ name: 'A', keywords: [] }] }), 'Nueva');
+  assert.deepEqual(ok, { category: 'Nueva' });
+  const same = await categoryAfterMove(async (mutate) => mutate({ rules: [{ name: 'nueva', keywords: [] }] }), 'Nueva');
+  assert.deepEqual(same, {});
+  const fail = await categoryAfterMove(async () => { throw Object.assign(new Error('x'), { code: 'EBUSY' }); }, 'Nueva');
+  assert.deepEqual(fail, { categoryError: true });
+});

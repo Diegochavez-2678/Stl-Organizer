@@ -368,11 +368,12 @@ async function doMove(f, folder, errorBox, opts) {
   } finally {
     moving = false;
   }
-  if (moved.rules) refreshRules(moved.rules);
+  if (moved.category) addCategoryLocally(moved.category);
   const hadFocus = Boolean(document.activeElement?.closest('.move-menu'));
   closeMenus();
   const as = moved.renamed ? ` como ${baseName(moved.to)}` : '';
-  toast(`Movido a ${moved.folder}${as}`, { label: 'Deshacer', run: () => undoMove(moved) });
+  const note = moved.categoryError ? ' (no se pudo crear la categoría)' : '';
+  toast(`Movido a ${moved.folder}${as}${note}`, { label: 'Deshacer', run: () => undoMove(moved) });
   if (hadFocus) $('toast').querySelector('.toast-undo')?.focus();
   loadExplore();
 }

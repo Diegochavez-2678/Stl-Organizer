@@ -130,4 +130,20 @@ function withCategory(rules, name) {
   return [...list, { name: String(name).trim(), keywords: [] }];
 }
 
-module.exports = { withCategory, writeJsonQueued: writeJson, validateFolderName, sanitizeRules, DEFAULT_RULES, loadConfig, saveConfig, loadLastBatch, saveLastBatch };
+// Tras "Crear y mover": agrega la categoría. Si falla no se deshace el movimiento; solo se avisa.
+async function categoryAfterMove(updateConfig, folder) {
+  try {
+    let added = false;
+    await updateConfig((cfg) => {
+      const next = withCategory(cfg.rules, folder);
+      added = next !== cfg.rules;
+      cfg.rules = next;
+      return cfg.rules;
+    });
+    return added ? { category: folder } : {};
+  } catch {
+    return { categoryError: true };
+  }
+}
+
+module.exports = { categoryAfterMove, withCategory, writeJsonQueued: writeJson, validateFolderName, sanitizeRules, DEFAULT_RULES, loadConfig, saveConfig, loadLastBatch, saveLastBatch };

@@ -349,11 +349,11 @@ function ruleRow(rule, i) {
     spellcheck: 'false',
   });
   const chips = el('span', { class: 'chips' });
-  const setKeywords = (list) => {
+  const setKeywords = (list, refocus = true) => {
     state.rules[i].keywords = list;
     drawChips();
     persistRules();
-    kw.focus();
+    if (refocus) kw.focus();
   };
   const drawChips = () => chips.replaceChildren(...state.rules[i].keywords.map((word, k) => el('span', { class: 'chip' }, [
     el('span', { text: word }),
@@ -367,14 +367,14 @@ function ruleRow(rule, i) {
     }),
   ])));
   drawChips();
-  const commitWord = () => {
+  const commitWord = (refocus = true) => {
     if (!kw.value.trim()) {
       kw.value = '';
       return;
     }
     const next = window.Filter.addKeywords(state.rules[i].keywords, kw.value);
     kw.value = '';
-    setKeywords(next);
+    setKeywords(next, refocus);
   };
   kw.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ',') {
@@ -385,7 +385,8 @@ function ruleRow(rule, i) {
       setKeywords(state.rules[i].keywords.slice(0, -1));
     }
   });
-  kw.addEventListener('blur', () => { if (kw.value.trim()) commitWord(); });
+  // Al salir con texto pendiente se guarda, sin robar el foco a donde el usuario fue.
+  kw.addEventListener('blur', () => { if (kw.value.trim()) commitWord(false); });
   name.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
@@ -462,9 +463,9 @@ function addRule() {
   input.select();
 }
 
-// Otra parte de la app (como "Mover a…") guardó categorías: mostrarlas en Ordenar.
-function refreshRules(rules) {
-  state.rules = rules;
+// "Mover a…" creó una categoría: se agrega a la lista local sin pisar ediciones aún no guardadas.
+function addCategoryLocally(name) {
+  if (!state.rules.some((r) => r.name.toLowerCase() === name.toLowerCase())) state.rules.push({ name, keywords: [] });
   renderRules();
 }
 
