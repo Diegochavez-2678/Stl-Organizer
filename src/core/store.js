@@ -49,17 +49,33 @@ function isValidRules(rules) {
   );
 }
 
+const SECTIONS = ['inicio', 'ordenar', 'explorar'];
+
+function cleanSlicerPaths(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => typeof v === 'string' && v));
+}
+
 async function loadConfig(file) {
   const data = await readJson(file);
-  if (!data || typeof data !== 'object') return { baseDir: null, rules: clone(DEFAULT_RULES) };
+  const d = data && typeof data === 'object' ? data : {};
   return {
-    baseDir: typeof data.baseDir === 'string' ? data.baseDir : null,
-    rules: isValidRules(data.rules) ? data.rules : clone(DEFAULT_RULES),
+    baseDir: typeof d.baseDir === 'string' ? d.baseDir : null,
+    rules: isValidRules(d.rules) ? d.rules : clone(DEFAULT_RULES),
+    slicerPaths: cleanSlicerPaths(d.slicerPaths),
+    preferredSlicer: typeof d.preferredSlicer === 'string' ? d.preferredSlicer : null,
+    lastSection: SECTIONS.includes(d.lastSection) ? d.lastSection : 'inicio',
   };
 }
 
 async function saveConfig(file, cfg) {
-  await writeJson(file, { baseDir: cfg.baseDir, rules: cfg.rules });
+  await writeJson(file, {
+    baseDir: cfg.baseDir,
+    rules: cfg.rules,
+    slicerPaths: cleanSlicerPaths(cfg.slicerPaths),
+    preferredSlicer: cfg.preferredSlicer ?? null,
+    lastSection: SECTIONS.includes(cfg.lastSection) ? cfg.lastSection : 'inicio',
+  });
 }
 
 async function loadLastBatch(file) {

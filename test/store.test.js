@@ -17,22 +17,42 @@ test('las reglas por defecto son las del diseño, en orden', () => {
   ]);
 });
 
+const DEFAULTS = { baseDir: null, rules: DEFAULT_RULES, slicerPaths: {}, preferredSlicer: null, lastSection: 'inicio' };
+
 test('sin archivo de configuración usa los valores por defecto', async () => {
-  assert.deepEqual(await loadConfig(tmpFile('config.json')), { baseDir: null, rules: DEFAULT_RULES });
+  assert.deepEqual(await loadConfig(tmpFile('config.json')), DEFAULTS);
 });
 
 test('con JSON corrupto usa los valores por defecto', async () => {
   const f = tmpFile('config.json');
   fs.writeFileSync(f, '{no es json');
-  assert.deepEqual(await loadConfig(f), { baseDir: null, rules: DEFAULT_RULES });
+  assert.deepEqual(await loadConfig(f), DEFAULTS);
 });
 
 test('guardar y cargar devuelve lo mismo', async () => {
   const f = tmpFile('config.json');
-  const cfg = { baseDir: 'D:\Modelos', rules: [{ name: 'X', keywords: ['y'] }] };
+  const cfg = {
+    baseDir: 'D:\\Modelos',
+    rules: [{ name: 'X', keywords: ['y'] }],
+    slicerPaths: { orca: 'D:\\Orca\\orca-slicer.exe' },
+    preferredSlicer: 'orca',
+    lastSection: 'explorar',
+  };
   await saveConfig(f, cfg);
   assert.deepEqual(await loadConfig(f), cfg);
   assert.equal(fs.existsSync(f + '.tmp'), false);
+});
+
+test('v2: valores de tipo inválido vuelven a su default sin perder el resto', async () => {
+  const f = tmpFile('config.json');
+  fs.writeFileSync(f, JSON.stringify({ baseDir: 'D:\\M', lastSection: 'otra', slicerPaths: 5, preferredSlicer: 7 }));
+  assert.deepEqual(await loadConfig(f), { ...DEFAULTS, baseDir: 'D:\\M' });
+});
+
+test('v2: slicerPaths solo conserva rutas de texto', async () => {
+  const f = tmpFile('config.json');
+  fs.writeFileSync(f, JSON.stringify({ slicerPaths: { bambu: 'C:\\b.exe', orca: 3 } }));
+  assert.deepEqual((await loadConfig(f)).slicerPaths, { bambu: 'C:\\b.exe' });
 });
 
 test('el último lote se guarda, se carga y se borra', async () => {
