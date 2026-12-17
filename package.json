@@ -1,6 +1,6 @@
 {
   "name": "organizador-modelos-3d",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Organiza archivos .stl y .3mf en carpetas por categoría según su nombre",
   "main": "src/main/main.js",
   "private": true,
