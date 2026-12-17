@@ -59,9 +59,15 @@
     <aside class="rack">
       <div class="rack-head">
         <h2>Categorías</h2>
-        <p class="hint">Si un nombre coincide con varias, gana la de más arriba. Separa las palabras con comas.</p>
+        <p class="hint">Si un nombre coincide con varias, gana la de más arriba. Escribe un nombre de filtrado y pulsa Enter.</p>
+      </div>
+      <div class="rules-filter">
+        <input class="rules-search" id="rules-search" type="search" placeholder="Buscar categoría o nombre" aria-label="Buscar categoría o nombre de filtrado" spellcheck="false">
+        <div class="rules-letters" id="rules-letters" role="group" aria-label="Filtrar por letra"></div>
+        <p class="rules-filter-note" id="rules-filter-note" hidden>Quita el filtro para cambiar el orden.</p>
       </div>
       <ol class="rules" id="rules"></ol>
+      <p class="rules-empty" id="rules-empty" hidden>Ninguna categoría coincide.</p>
       <p class="rules-error" id="rules-error" role="alert" hidden></p>
       <button class="add" id="add-rule">Nueva categoría</button>
     </aside>

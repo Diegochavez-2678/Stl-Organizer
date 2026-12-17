@@ -275,6 +275,55 @@ let dragIndex = null;
 function renderRules() {
   const list = $('rules');
   list.replaceChildren(...state.rules.map((rule, i) => ruleRow(rule, i)));
+  applyRuleFilter();
+}
+
+/* Buscar y filtrar por letra. Las filas se ocultan (no se quitan) para conservar su índice real. */
+const ruleFilter = { query: '', letter: null };
+const isFiltering = () => Boolean(ruleFilter.query.trim() || ruleFilter.letter);
+
+function applyRuleFilter() {
+  const rows = $('rules').children;
+  let shown = 0;
+  state.rules.forEach((r, i) => {
+    const ok = window.Filter.matchRule(r, ruleFilter);
+    if (rows[i]) rows[i].hidden = !ok;
+    if (ok) shown += 1;
+  });
+  const used = new Set(state.rules.map((r) => window.Filter.ruleLetter(r.name)));
+  for (const b of $('rules-letters').children) {
+    const letter = b.dataset.letter;
+    b.disabled = letter !== '' && !used.has(letter);
+    b.setAttribute('aria-pressed', String((ruleFilter.letter ?? '') === letter));
+  }
+  $('rules-filter-note').hidden = !isFiltering();
+  $('rules-empty').hidden = shown > 0;
+  document.querySelector('.rack').classList.toggle('filtering', isFiltering());
+}
+
+function setupRuleFilter() {
+  const letters = ['', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  $('rules-letters').replaceChildren(...letters.map((letter) => el('button', {
+    type: 'button',
+    class: 'letter',
+    'data-letter': letter,
+    text: letter || 'Todas',
+    'aria-label': letter ? `Categorías con ${letter}` : 'Todas las categorías',
+    onclick: () => {
+      ruleFilter.letter = letter || null;
+      applyRuleFilter();
+    },
+  })));
+  $('rules-search').addEventListener('input', (e) => {
+    ruleFilter.query = e.target.value;
+    applyRuleFilter();
+  });
+}
+
+function clearRuleFilter() {
+  ruleFilter.query = '';
+  ruleFilter.letter = null;
+  $('rules-search').value = '';
 }
 
 function ruleRow(rule, i) {
@@ -292,17 +341,58 @@ function ruleRow(rule, i) {
     persistRules();
   });
 
+  // Nombres de filtrado como etiquetas: se escribe uno, Enter, y el campo queda listo para otro.
   const kw = el('input', {
     class: 'kw-input',
-    value: rule.keywords.join(', '),
-    placeholder: 'palabras clave, separadas por comas',
-    'aria-label': `Palabras clave de ${rule.name}`,
+    placeholder: 'Escribe un nombre y pulsa Enter',
+    'aria-label': `Nombres de filtrado de ${rule.name}`,
     spellcheck: 'false',
   });
-  kw.addEventListener('change', () => {
-    state.rules[i].keywords = kw.value.split(',');
+  const chips = el('span', { class: 'chips' });
+  const setKeywords = (list) => {
+    state.rules[i].keywords = list;
+    drawChips();
     persistRules();
+    kw.focus();
+  };
+  const drawChips = () => chips.replaceChildren(...state.rules[i].keywords.map((word, k) => el('span', { class: 'chip' }, [
+    el('span', { text: word }),
+    el('button', {
+      type: 'button',
+      class: 'chip-x',
+      text: '×',
+      title: 'Quitar',
+      'aria-label': `Quitar ${word}`,
+      onclick: () => setKeywords(state.rules[i].keywords.filter((_, j) => j !== k)),
+    }),
+  ])));
+  drawChips();
+  const commitWord = () => {
+    if (!kw.value.trim()) {
+      kw.value = '';
+      return;
+    }
+    const next = window.Filter.addKeywords(state.rules[i].keywords, kw.value);
+    kw.value = '';
+    setKeywords(next);
+  };
+  kw.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      commitWord();
+    } else if (e.key === 'Backspace' && kw.value === '' && state.rules[i].keywords.length) {
+      e.preventDefault();
+      setKeywords(state.rules[i].keywords.slice(0, -1));
+    }
   });
+  kw.addEventListener('blur', () => { if (kw.value.trim()) commitWord(); });
+  name.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    name.blur(); // dispara 'change' y guarda el nombre
+    kw.focus();
+  });
+  const kwBox = el('div', { class: 'kw-box', onclick: (e) => { if (e.target === kwBox) kw.focus(); } }, [chips, kw]);
 
   const tools = el('div', { class: 'rule-tools' }, [
     el('button', { class: 'icon', title: 'Subir', 'aria-label': `Subir ${rule.name}`, text: '▲', onclick: () => moveRule(i, i - 1) }),
@@ -312,7 +402,7 @@ function ruleRow(rule, i) {
   tools.children[0].disabled = i === 0;
   tools.children[1].disabled = i === state.rules.length - 1;
 
-  const row = el('li', { class: 'rule', draggable: 'false' }, [filament, el('div', { class: 'rule-fields' }, [name, kw]), tools]);
+  const row = el('li', { class: 'rule', draggable: 'false' }, [filament, el('div', { class: 'rule-fields' }, [name, kwBox]), tools]);
 
   // Arrastrar solo desde la franja de color, para no estorbar a los campos de texto.
   filament.addEventListener('mousedown', () => row.setAttribute('draggable', 'true'));
@@ -360,6 +450,7 @@ function removeRule(i) {
 }
 
 function addRule() {
+  clearRuleFilter();
   const taken = new Set(state.rules.map((r) => r.name.toLowerCase()));
   let name = 'Nueva categoría';
   for (let n = 2; taken.has(name.toLowerCase()); n++) name = `Nueva categoría ${n}`;
@@ -407,6 +498,8 @@ async function init() {
   $('change-base').addEventListener('click', chooseBase);
   $('open-base').addEventListener('click', () => api.openBaseDir());
   $('add-rule').addEventListener('click', addRule);
+  setupRuleFilter();
+  applyRuleFilter();
   setupDrop();
   setupNav();
   setupSettings();

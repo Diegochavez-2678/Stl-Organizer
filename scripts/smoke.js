@@ -87,14 +87,48 @@ async function main() {
   await page.waitForSelector('#rules-error', { state: 'hidden' });
 
   // 5. Nueva categoría persiste tras reiniciar.
+  // Proporciones: la lista de categorías es más ancha que la cama.
+  const widths = await page.evaluate(() => [document.querySelector('.rack').offsetWidth, document.querySelector('.bench').offsetWidth]);
+  assert.ok(widths[0] > widths[1], `categorías (${widths[0]}) más anchas que la cama (${widths[1]})`);
+  // Nombre, Enter y nombres de filtrado uno por uno con Enter.
   await page.click('#add-rule');
   await page.keyboard.type('Naves');
-  await page.keyboard.press('Tab');
-  await page.keyboard.type('nave, ship');
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  for (const w of ['nave', 'ship', 'borrar']) {
+    await page.keyboard.type(w);
+    await page.keyboard.press('Enter');
+  }
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('a, b, NAVE');
+  await page.keyboard.press('Enter');
+  const navesRow = page.locator('#rules .rule').last();
+  assert.deepEqual(await navesRow.locator('.chip > span').allTextContents(), ['nave', 'ship', 'a', 'b']);
+  await navesRow.locator('.chip-x[aria-label="Quitar a"]').click();
+  await navesRow.locator('.chip-x[aria-label="Quitar b"]').click();
   await page.waitForTimeout(300);
   const saved = JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8'));
   assert.deepEqual(saved.rules.at(-1), { name: 'Naves', keywords: ['nave', 'ship'] });
+  await page.screenshot({ path: path.join(shots, '5-etiquetas.png') });
+
+  // Buscar y filtrar por letra.
+  const visibleRules = () => page.evaluate(() => [...document.querySelectorAll('#rules .rule:not([hidden]) .name-input')].map((i) => i.value));
+  await page.fill('#rules-search', 'snoopy');
+  assert.deepEqual(await visibleRules(), ['Caricaturas']);
+  assert.ok(await page.isVisible('#rules-filter-note'));
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#rules .rule:not([hidden]) .rule-tools')).visibility), 'hidden');
+  await page.fill('#rules-search', 'zzz');
+  assert.ok(await page.isVisible('#rules-empty'));
+  await page.fill('#rules-search', '');
+  await page.click('#rules-letters button[data-letter="L"]');
+  assert.deepEqual(await visibleRules(), ['Llaveros']);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#rules-letters button[data-letter="L"]')).color), 'rgb(255, 255, 255)');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#rules-letters button[data-letter="L"]')).backgroundColor), 'rgb(63, 90, 138)', 'letra elegida en Zafiro aunque el mouse esté encima');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#pick')).color), 'rgb(30, 43, 68)', 'Elegir archivos con texto oscuro');
+  assert.ok(await page.isDisabled('#rules-letters button[data-letter="Q"]'));
+  await page.screenshot({ path: path.join(shots, '5b-filtro-letra.png') });
+  await page.click('#rules-letters button[data-letter=""]');
+  assert.equal((await visibleRules()).length, await page.locator('#rules .rule').count());
+  assert.ok(!(await page.isVisible('#rules-filter-note')));
 
   // 5b. Biblioteca, recientes, slicers y validación de rutas (IPC v2).
   const lib = await page.evaluate(() => window.api.scanLibrary());
