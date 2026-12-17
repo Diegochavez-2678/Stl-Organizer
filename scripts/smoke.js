@@ -161,6 +161,11 @@ async function main() {
   assert.match(await page.textContent('#explore .card:has-text("llavero_snoopy.stl") .open-main'), /^Abrir en \S/);
   await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(shots, '3d-explorar.png') });
+  const palette = await page.evaluate(() => ({
+    rail: getComputedStyle(document.querySelector('.sidebar')).backgroundColor,
+    open: getComputedStyle(document.querySelector('#explore .open-main')).backgroundColor,
+  }));
+  assert.deepEqual(palette, { rail: 'rgb(63, 90, 138)', open: 'rgb(63, 90, 138)' }, 'paleta Zafiro');
 
   // "Mover a…" desde la tarjeta: carpeta existente, deshacer, nombre inválido y carpeta nueva.
   const rc = '#explore .card:has-text("pieza_rara.stl")';
