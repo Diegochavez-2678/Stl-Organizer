@@ -98,7 +98,7 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   --pei-texture:
     radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.18) 0 1px, transparent 1.5px) 0 0 / 7px 7px,
     radial-gradient(circle at 70% 60%, rgba(15, 30, 60, 0.18) 0 1px, transparent 1.5px) 0 0 / 5px 5px,
-    linear-gradient(135deg, #5E81B1, #4C6C9E 55%, #3F5A8A);
+    linear-gradient(135deg, #5374A5, #4A6A9B 55%, #3F5A8A);
 }
 .plate {
   position: relative;
@@ -141,7 +141,7 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   font-stretch: condensed;
   letter-spacing: -0.015em;
 }
-.plate-sub { margin: 0.2rem 0 1rem; color: #E6F7FA; }
+.plate-sub { margin: 0.2rem 0 1rem; color: #fff; }
 .progress-count {
   margin: 0;
   font-size: 2.6rem;
@@ -703,3 +703,6 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   position: relative;
   z-index: 7;
 }
+
+/* Bordes de campos con 3:1 de contraste (Mar sobre blanco); las líneas divisorias siguen en Celeste. */
+.search, .sort select, .new-folder-form input { border-color: var(--mar); }

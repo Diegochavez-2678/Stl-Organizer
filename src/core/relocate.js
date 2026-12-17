@@ -21,14 +21,32 @@ function checkModel(file, baseDir) {
   return full;
 }
 
+// Windows no distingue mayúsculas: si ya existe "Llaveros", escribir "llaveros" usa "Llaveros".
+async function realFolderName(baseDir, name, fsImpl) {
+  let entries = [];
+  try {
+    entries = await fsImpl.readdir(baseDir);
+  } catch {
+    return name;
+  }
+  return entries.find((e) => e.toLowerCase() === name.toLowerCase()) ?? name;
+}
+
 async function relocateFile(filePath, baseDir, folder, fsImpl = fs.promises) {
   const src = checkModel(filePath, baseDir);
-  const name = validateFolderName(folder);
+  const name = await realFolderName(baseDir, validateFolderName(folder), fsImpl);
   const targetDir = path.join(baseDir, name);
   if (path.dirname(src).toLowerCase() === targetDir.toLowerCase()) {
     throw new Error(`El archivo ya está en ${name}.`);
   }
-  await fsImpl.mkdir(targetDir, { recursive: true });
+  try {
+    await fsImpl.mkdir(targetDir, { recursive: true });
+  } catch (err) {
+    if (err.code === 'EEXIST' || err.code === 'ENOTDIR') {
+      throw new Error(`Ya hay un archivo llamado "${name}" en tu carpeta de modelos; elige otro nombre.`);
+    }
+    throw err;
+  }
   const fileName = path.basename(src);
   const to = await moveToUnique(src, targetDir, fileName, new Set(), fsImpl);
   return { from: src, to, folder: name, renamed: path.basename(to) !== fileName };
@@ -45,4 +63,21 @@ async function returnFile(to, from, baseDir, fsImpl = fs.promises) {
   return { from: current, to: dest, renamed: path.basename(dest) !== fileName };
 }
 
-module.exports = { insideBase, isModel, relocateFile, returnFile };
+// Lo que "Mover a…" movió hace poco: Deshacer solo acepta esos movimientos, tal como se hicieron.
+function createMoveLog(limit = 20) {
+  const moves = [];
+  const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
+  return {
+    remember(move) {
+      moves.push({ from: move.from, to: move.to });
+      if (moves.length > limit) moves.shift();
+    },
+    take(move) {
+      const i = moves.findIndex((m) => same(m.from, move?.from) && same(m.to, move?.to));
+      if (i < 0) throw new Error('Ese movimiento ya no se puede deshacer.');
+      return moves.splice(i, 1)[0];
+    },
+  };
+}
+
+module.exports = { insideBase, isModel, relocateFile, returnFile, createMoveLog };

@@ -119,6 +119,8 @@ async function main() {
   assert.ok(fs.existsSync(path.join(baseDir, 'Llaveros', 'pieza_rara.stl')) && !fs.existsSync(rara), 'movido por IPC');
   await page.evaluate((m) => window.api.undoMove(m), mv);
   assert.ok(fs.existsSync(rara), 'deshacer mover por IPC');
+  const forged = await page.evaluate((f) => window.api.undoMove({ from: f.replace('pieza_rara', 'otra'), to: f }).then(() => 'ok', (e) => e.message), rara);
+  assert.match(forged, /ya no se puede deshacer/, 'deshacer solo acepta movimientos reales');
   const conErr = await page.evaluate((f) => window.api.moveFile(f, 'CON').then(() => 'ok', (e) => e.message), rara);
   assert.match(conErr, /reservado de Windows/);
 
@@ -166,9 +168,18 @@ async function main() {
     open: getComputedStyle(document.querySelector('#explore .open-main')).backgroundColor,
   }));
   assert.deepEqual(palette, { rail: 'rgb(63, 90, 138)', open: 'rgb(63, 90, 138)' }, 'paleta Zafiro');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#explore .search')).borderTopColor), 'rgb(94, 129, 177)', 'borde de campo en Mar (3:1)');
 
   // "Mover a…" desde la tarjeta: carpeta existente, deshacer, nombre inválido y carpeta nueva.
   const rc = '#explore .card:has-text("pieza_rara.stl")';
+  // Dos tarjetas seguidas: solo queda un menú abierto; Escape lo cierra y devuelve el foco.
+  await page.evaluate(() => { for (const b of [...document.querySelectorAll('#explore .move-btn')].slice(0, 2)) b.click(); });
+  await page.waitForSelector('#explore .move-menu');
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#explore .move-menu').count(), 1, 'un solo menú abierto');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#explore .move-menu').count(), 0);
+  assert.ok(await page.evaluate(() => document.activeElement?.classList.contains('move-btn')), 'el foco vuelve a "Mover a…"');
   await page.click(`${rc} .move-btn`);
   await page.click(`${rc} .move-menu .move-to:has-text("Llaveros")`);
   await page.waitForSelector('#toast:has-text("Movido a Llaveros")');

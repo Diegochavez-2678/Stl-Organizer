@@ -92,9 +92,12 @@ async function saveLastBatch(file, batch) {
 }
 
 // Reglas de Windows para un nombre de carpeta. Devuelve el nombre recortado o lanza un error en español.
+const MAX_FOLDER_NAME = 100;
+
 function validateFolderName(raw) {
   const name = String(raw ?? '').trim();
   if (!name) throw new Error('La carpeta necesita un nombre.');
+  if (name.length > MAX_FOLDER_NAME) throw new Error(`El nombre es demasiado largo (máximo ${MAX_FOLDER_NAME} letras).`);
   if (/[<>:"/\\|?*\u0000-\u001f]/.test(name) || name.endsWith('.')) {
     throw new Error(`"${name}" no puede llevar < > : " / \\ | ? * ni terminar en punto.`);
   }

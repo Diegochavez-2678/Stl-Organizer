@@ -115,3 +115,41 @@ test('listFolders lista solo carpetas, ordenadas', async () => {
   fs.mkdirSync(path.join(base, 'Árboles'));
   assert.deepEqual(await listFolders(base), ['Árboles', 'Caricaturas', 'Llaveros']);
 });
+
+test('si la carpeta nueva choca con un archivo, el mensaje lo dice claro', async () => {
+  const { base, file } = await setupMoveCase();
+  fs.writeFileSync(path.join(base, 'Piezas'), 'soy un archivo');
+  await assert.rejects(relocateFile(file, base, 'Piezas'), /Ya hay un archivo llamado "Piezas"/);
+  assert.ok(fs.existsSync(file));
+});
+
+test('usa el nombre real de una carpeta existente aunque se escriba con otras mayúsculas', async () => {
+  const { base, file } = await setupMoveCase();
+  fs.mkdirSync(path.join(base, 'Llaveros'));
+  const moved = await relocateFile(file, base, 'llaveros');
+  assert.equal(moved.folder, 'Llaveros');
+  assert.equal(moved.to, path.join(base, 'Llaveros', path.basename(file)));
+});
+
+test('un nombre de carpeta muy largo se rechaza con su propio mensaje', () => {
+  const { validateFolderName } = require('../src/core/store');
+  assert.throws(() => validateFolderName('a'.repeat(101)), /demasiado largo/);
+  assert.equal(validateFolderName('a'.repeat(100)), 'a'.repeat(100));
+});
+
+async function setupMoveCase() {
+  const { base, put } = setup();
+  return { base, file: put('Sin clasificar/pieza.stl') };
+}
+
+test('el registro de movimientos solo deja deshacer lo que la app movió', () => {
+  const { createMoveLog } = require('../src/core/relocate');
+  const log = createMoveLog(2);
+  log.remember({ from: 'C:\\M\\A\\a.stl', to: 'C:\\M\\B\\a.stl' });
+  assert.throws(() => log.take({ from: 'C:\\M\\X\\b.3mf', to: 'C:\\M\\B\\a.stl' }), /Ese movimiento ya no se puede deshacer/);
+  assert.deepEqual(log.take({ from: 'c:\\m\\a\\A.STL', to: 'C:\\M\\B\\a.stl' }), { from: 'C:\\M\\A\\a.stl', to: 'C:\\M\\B\\a.stl' });
+  assert.throws(() => log.take({ from: 'C:\\M\\A\\a.stl', to: 'C:\\M\\B\\a.stl' }), /ya no se puede deshacer/, 'solo una vez');
+  log.remember({ from: '1', to: '2' }); log.remember({ from: '3', to: '4' }); log.remember({ from: '5', to: '6' });
+  assert.throws(() => log.take({ from: '1', to: '2' }), /ya no se puede deshacer/, 'guarda solo los últimos');
+  assert.throws(() => log.take(null), /ya no se puede deshacer/);
+});

@@ -1,6 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, protocol } = require('electron');
 const { createThumbnailer } = require('./thumbnailer');
-const { insideBase, isModel, relocateFile, returnFile } = require('../core/relocate');
+const { insideBase, isModel, relocateFile, returnFile, createMoveLog } = require('../core/relocate');
 const { friendlyError } = require('../core/errors');
 const { readUninstallEntries } = require('./uninstall-entries');
 const path = require('node:path');
@@ -189,6 +189,8 @@ ipcMain.handle('library:folders', async () => {
 });
 
 // El historial y el último lote de Ordenar siguen al archivo movido a mano.
+const moveLog = createMoveLog();
+
 async function followMovedFile(from, to) {
   await renamePath(HISTORY(), from, to).catch(() => {});
   const batch = await loadLastBatch(LAST_BATCH());
@@ -197,7 +199,9 @@ async function followMovedFile(from, to) {
 }
 
 function readableMoveError(err) {
-  return err?.code ? new Error(`No se pudo mover: ${friendlyError(err)}.`) : err;
+  if (!err?.code) return err;
+  const why = friendlyError(err);
+  return new Error(why.startsWith('no se pudo mover') ? `No se pudo mover el archivo (${err.code}).` : `No se pudo mover: ${why}.`);
 }
 
 ipcMain.handle('file:move', (_e, filePath, folder) =>
@@ -206,6 +210,7 @@ ipcMain.handle('file:move', (_e, filePath, folder) =>
     try {
       const moved = await relocateFile(filePath, baseDir, folder);
       await followMovedFile(moved.from, moved.to);
+      moveLog.remember(moved);
       return moved;
     } catch (err) {
       throw readableMoveError(err);
@@ -217,7 +222,14 @@ ipcMain.handle('file:undo-move', (_e, move) =>
   runExclusive(async () => {
     const { baseDir } = await loadConfig(CONFIG());
     try {
-      const back = await returnFile(move?.to, move?.from, baseDir);
+      const known = moveLog.take(move);
+      let back;
+      try {
+        back = await returnFile(known.to, known.from, baseDir);
+      } catch (err) {
+        moveLog.remember(known);
+        throw err;
+      }
       await followMovedFile(back.from, back.to);
       return back;
     } catch (err) {
