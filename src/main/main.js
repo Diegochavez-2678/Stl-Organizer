@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('node:path');
 const { organize } = require('../core/organize');
 const { undoBatch, remainingAfterUndo } = require('../core/undo');
+const { recordMoves, forgetPaths } = require('../core/history');
 const { loadConfig, saveConfig, loadLastBatch, saveLastBatch, sanitizeRules } = require('../core/store');
 
 // Permite a las pruebas de humo usar una carpeta de datos aislada.
@@ -10,6 +11,7 @@ if (process.env.ORGANIZADOR_USER_DATA) app.setPath('userData', process.env.ORGAN
 const dataFile = (name) => path.join(app.getPath('userData'), name);
 const CONFIG = () => dataFile('config.json');
 const LAST_BATCH = () => dataFile('last-batch.json');
+const HISTORY = () => dataFile('history.json');
 
 let win;
 let busy = false;
@@ -109,6 +111,7 @@ ipcMain.handle('organize', (_e, paths) =>
     };
     const batch = await organize(paths, { baseDir, rules, onProgress: progressSender(), onCheckpoint });
     await saving;
+    await recordMoves(HISTORY(), batch.results, batch.date).catch(() => {});
     return batch;
   }),
 );
@@ -118,6 +121,7 @@ ipcMain.handle('undo', () =>
     const batch = await loadLastBatch(LAST_BATCH());
     if (!batch) return null;
     const results = await undoBatch(batch);
+    await forgetPaths(HISTORY(), results.filter((r) => r.status === 'moved').map((r) => r.from)).catch(() => {});
     await saveLastBatch(LAST_BATCH(), remainingAfterUndo(batch, results));
     return results;
   }),

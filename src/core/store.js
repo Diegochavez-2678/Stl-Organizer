@@ -95,4 +95,4 @@ function sanitizeRules(rules) {
   });
 }
 
-module.exports = { sanitizeRules, DEFAULT_RULES, loadConfig, saveConfig, loadLastBatch, saveLastBatch };
+module.exports = { writeJsonQueued: writeJson, sanitizeRules, DEFAULT_RULES, loadConfig, saveConfig, loadLastBatch, saveLastBatch };
