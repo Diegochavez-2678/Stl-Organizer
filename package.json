@@ -34,5 +34,9 @@
       "createDesktopShortcut": true,
       "shortcutName": "Organizador de modelos 3D"
     }
+  },
+  "dependencies": {
+    "fflate": "^0.8.4",
+    "three": "^0.187.0"
   }
 }
