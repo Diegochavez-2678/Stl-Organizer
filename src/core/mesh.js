@@ -3,6 +3,8 @@ const path = require('node:path');
 const { unzipSync, strFromU8 } = require('fflate');
 
 const MAX_TRIANGLES = 300000;
+// Tope del XML descomprimido de un 3MF (el límite de 150 MB es sobre el archivo comprimido).
+const MAX_MODEL_BYTES = 256 * 1024 * 1024;
 
 const unreadable = () => new Error('malla ilegible');
 
@@ -61,15 +63,23 @@ function meshesFromModel(xml, out) {
   }
 }
 
-function parse3mfMesh(buf) {
+function parse3mfMesh(buf, { maxModelBytes = MAX_MODEL_BYTES } = {}) {
   let entries;
+  let total = 0;
+  let tooBig = false;
   try {
     entries = unzipSync(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength), {
-      filter: (f) => f.name.toLowerCase().endsWith('.model'),
+      filter: (f) => {
+        if (!f.name.toLowerCase().endsWith('.model')) return false;
+        total += f.originalSize;
+        if (total > maxModelBytes) tooBig = true;
+        return !tooBig;
+      },
     });
   } catch {
     throw unreadable();
   }
+  if (tooBig) throw new Error('malla demasiado grande');
   const out = [];
   for (const data of Object.values(entries)) meshesFromModel(strFromU8(data), out);
   if (out.length === 0 || out.some((x) => !Number.isFinite(x))) throw unreadable();
@@ -92,4 +102,4 @@ async function readMesh(filePath) {
   return decimate(ext === '.3mf' ? parse3mfMesh(buf) : parseStl(buf));
 }
 
-module.exports = { MAX_TRIANGLES, parseStl, parse3mfMesh, decimate, readMesh };
+module.exports = { MAX_TRIANGLES, MAX_MODEL_BYTES, parseStl, parse3mfMesh, decimate, readMesh };

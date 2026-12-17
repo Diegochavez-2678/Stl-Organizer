@@ -72,8 +72,24 @@ async function main() {
   assert.equal((await imgSize(page, path.join(baseDir, 'x.txt'))).ok, false, 'otro tipo se rechaza');
 
   const cacheDir = path.join(userData, 'thumbs');
+  assert.equal(fs.readdirSync(cacheDir).length, 2, 'se guardan en caché el STL y el 3MF');
+
+  // Si la ventana oculta de dibujo se cae, la siguiente miniatura se genera igual y pronto.
+  const crashed = await app.evaluate(({ BrowserWindow }) => {
+    const hidden = BrowserWindow.getAllWindows().find((w) => !w.isVisible());
+    if (!hidden) return false;
+    hidden.webContents.forcefullyCrashRenderer();
+    return true;
+  });
+  assert.equal(crashed, true, 'existe la ventana oculta de dibujo');
+  await new Promise((r) => setTimeout(r, 500));
+  const stl2 = path.join(baseDir, 'Caricaturas', 'cubo2.stl');
+  fs.writeFileSync(stl2, cubeStl());
+  const tCrash = Date.now();
+  assert.equal((await imgSize(page, stl2)).w, 256);
+  assert.ok(Date.now() - tCrash < 10000, `tras la caída tardó ${Date.now() - tCrash} ms`);
   const before = fs.readdirSync(cacheDir).length;
-  assert.equal(before, 2, 'se guardan en caché el STL y el 3MF');
+  assert.equal(before, 3, 'la miniatura tras la caída es un dibujo real (en caché)');
   await app.close();
 
   app = await launch();
@@ -81,6 +97,21 @@ async function main() {
   await page.waitForLoadState('domcontentloaded');
   assert.equal((await imgSize(page, stl)).w, 256);
   assert.equal(fs.readdirSync(cacheDir).length, before, 'la segunda vez no genera nada nuevo');
+  await app.close();
+
+  // Sin WebGL (GPU desactivada): ícono genérico al momento, nunca una espera eterna.
+  app = await electron.launch({
+    args: ['--disable-gpu', '--disable-software-rasterizer', path.join(__dirname, '..')],
+    env: { ...process.env, ORGANIZADOR_USER_DATA: userData },
+  });
+  page = await app.firstWindow();
+  await page.waitForLoadState('domcontentloaded');
+  const stl3 = path.join(baseDir, 'Caricaturas', 'cubo3.stl');
+  fs.writeFileSync(stl3, cubeStl());
+  const tNoGpu = Date.now();
+  assert.equal((await imgSize(page, stl3)).ok, true);
+  assert.ok(Date.now() - tNoGpu < 20000, `sin WebGL tardó ${Date.now() - tNoGpu} ms`);
+  assert.equal(fs.readdirSync(cacheDir).length, before, 'sin WebGL no se guarda nada en caché');
   await app.close();
   console.log('THUMBS OK');
 }

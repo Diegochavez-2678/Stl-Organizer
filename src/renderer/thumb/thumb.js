@@ -3,10 +3,17 @@ import * as THREE from '../../../node_modules/three/build/three.module.js';
 
 const SIZE = 256;
 const canvas = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(1);
-renderer.setSize(SIZE, SIZE, false);
-renderer.setClearColor(0x000000, 0);
+// Sin WebGL (sin GPU, Escritorio remoto, drivers bloqueados) no se puede dibujar: se avisa y listo.
+let renderer = null;
+let webglError = null;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1);
+  renderer.setSize(SIZE, SIZE, false);
+  renderer.setClearColor(0x000000, 0);
+} catch (err) {
+  webglError = String(err?.message ?? err);
+}
 
 const scene = new THREE.Scene();
 scene.add(new THREE.AmbientLight(0xffffff, 0.9));
@@ -44,11 +51,15 @@ function render(positions) {
   return url;
 }
 
-window.thumbApi.onRender(({ id, positions }) => {
-  try {
-    window.thumbApi.done(id, { dataUrl: render(positions) });
-  } catch (err) {
-    window.thumbApi.done(id, { error: String(err?.message ?? err) });
-  }
-});
-window.thumbApi.ready();
+if (renderer) {
+  window.thumbApi.onRender(({ id, positions }) => {
+    try {
+      window.thumbApi.done(id, { dataUrl: render(positions) });
+    } catch (err) {
+      window.thumbApi.done(id, { error: String(err?.message ?? err) });
+    }
+  });
+  window.thumbApi.ready();
+} else {
+  window.thumbApi.ready(webglError);
+}
