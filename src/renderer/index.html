@@ -7,21 +7,30 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <h1>Organizador de modelos 3D</h1>
-    <div class="base" id="base" hidden>
-      <span class="base-label">Se acomodan en</span>
-      <button class="base-path" id="open-base" title="Abrir la carpeta en el Explorador"></button>
-      <button class="link" id="change-base">Cambiar</button>
-    </div>
-  </header>
-
   <section class="setup" id="setup" hidden>
     <div class="setup-plate" aria-hidden="true"></div>
     <h2>¿Dónde quieres guardar tus modelos?</h2>
     <p>Elige una carpeta. Dentro se crearán las carpetas de cada categoría.</p>
     <button class="primary" id="choose-base">Elegir carpeta</button>
   </section>
+
+  <div class="shell" id="shell" hidden>
+  <nav class="sidebar" aria-label="Secciones">
+    <p class="brand">Organizador de modelos 3D</p>
+    <button class="nav-item" data-section="inicio">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Inicio</button>
+    <button class="nav-item" data-section="ordenar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h10M4 19h6"/></svg>Ordenar</button>
+    <button class="nav-item" data-section="explorar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>Explorar</button>
+    <button class="nav-settings" id="open-settings" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Ajustes</button>
+  </nav>
+
+  <div class="content">
+  <section class="home" id="home" hidden aria-labelledby="home-title"></section>
+
+  <section class="explore" id="explore" hidden aria-label="Explorar"></section>
 
   <main class="workspace" id="workspace" hidden>
     <section class="bench">
@@ -57,7 +66,35 @@
       <button class="add" id="add-rule">Nueva categoría</button>
     </aside>
   </main>
+  </div>
+  </div>
 
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="settings" id="settings" hidden role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <header class="settings-head">
+      <h2 id="settings-title">Ajustes</h2>
+      <button class="icon close" id="close-settings" aria-label="Cerrar ajustes">×</button>
+    </header>
+    <section class="settings-block">
+      <h3>Carpeta de modelos</h3>
+      <p class="base-path" id="open-base-text"></p>
+      <div class="settings-actions">
+        <button class="ghost-dark" id="open-base">Abrir en el Explorador</button>
+        <button class="link" id="change-base">Cambiar carpeta</button>
+      </div>
+    </section>
+    <section class="settings-block">
+      <h3>Slicers</h3>
+      <p class="hint">"Abrir" usa el preferido. Si no lo encuentra, elige su archivo .exe.</p>
+      <ul class="slicers" id="slicers"></ul>
+    </section>
+  </aside>
+
+  <script src="../core/filter.js"></script>
+  <script src="colors.js"></script>
   <script src="app.js"></script>
+  <script src="nav.js"></script>
+  <script src="home.js"></script>
+  <script src="settings.js"></script>
 </body>
 </html>

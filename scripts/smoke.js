@@ -45,6 +45,10 @@ async function main() {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  // Abre en Inicio; Ordenar se elige en la barra lateral.
+  await page.waitForSelector('#home:not([hidden])');
+  assert.equal(await page.getAttribute('.nav-item.active', 'data-section'), 'inicio');
+  await page.click('.nav-item[data-section="ordenar"]');
   await page.waitForSelector('#workspace:not([hidden])');
   assert.equal(await page.locator('.rule').count(), 5);
   await page.screenshot({ path: path.join(shots, '2-vacio.png') });
@@ -100,6 +104,28 @@ async function main() {
   assert.notEqual(revealErr, 'ok', 'fuera de la base se rechaza');
   assert.match(await page.evaluate((f) => window.api.thumbUrl(f), someModel), /^thumb:\/\/f\/\?p=/);
 
+  // 5c. Inicio con resumen, enlace a Explorar y Ajustes.
+  await page.click('.nav-item[data-section="inicio"]');
+  await page.waitForSelector('#home .strand');
+  assert.equal((await page.textContent('#home .total')).trim(), '7 modelos');
+  assert.equal(await page.textContent('#home .strand .strand-name >> nth=0'), 'Caricaturas');
+  assert.equal(await page.textContent('#home .strand .strand-count >> nth=0'), '2');
+  assert.equal(await page.locator('#home .recent-item').count(), 7);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(shots, '3b-inicio.png') });
+  await page.click('#home .strand >> nth=0');
+  await page.waitForSelector('#explore:not([hidden])');
+  assert.equal(await page.getAttribute('.nav-item.active', 'data-section'), 'explorar');
+  assert.equal(await page.getAttribute('#explore', 'data-category'), 'Caricaturas');
+  await page.click('#open-settings');
+  await page.waitForSelector('#settings .slicer');
+  assert.equal(await page.locator('#settings .slicer').count(), 3);
+  assert.match(await page.textContent('#settings .slicer[data-id="orca"]'), /No instalado/);
+  await page.screenshot({ path: path.join(shots, '3c-ajustes.png') });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#settings', { state: 'hidden' });
+  await page.click('.nav-item[data-section="ordenar"]');
+
   // 6. Deshacer (con un archivo cuyo lugar original quedó ocupado).
   assert.equal(await page.textContent('.undo'), 'Deshacer último acomodo');
   fs.writeFileSync(path.join(inbox, 'pieza_rara.stl'), 'otro');
@@ -137,6 +163,13 @@ async function main() {
   assert.equal(fs.readdirSync(path.join(baseDir, 'Caricaturas')).length, 1500);
 
   assert.deepEqual(errors, []);
+  await app.close();
+
+  // 8. Al reiniciar abre la última sección usada (Ordenar).
+  app = await launch();
+  page = await app.firstWindow();
+  await page.waitForSelector('#workspace:not([hidden])');
+  assert.equal(await page.getAttribute('.nav-item.active', 'data-section'), 'ordenar');
   await app.close();
   console.log('SMOKE OK — capturas en', shots);
 }

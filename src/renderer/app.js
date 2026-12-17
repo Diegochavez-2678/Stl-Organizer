@@ -3,9 +3,7 @@
 // `api` lo expone el preload como global (window.api); no se redeclara.
 const $ = (id) => document.getElementById(id);
 
-const FILAMENTS = ['#d8453b', '#2f7fc1', '#e3a21a', '#3a9a5b', '#8c4fb3', '#e0699a', '#3bb0b8', '#6f7d3a'];
-const UNCATEGORIZED = 'Sin clasificar';
-const UNCATEGORIZED_COLOR = '#9aa3ab';
+// FILAMENTS, UNCATEGORIZED y colorForCategory vienen de colors.js.
 
 const state = { baseDir: null, rules: [], busy: false };
 
@@ -22,8 +20,7 @@ function notice(text) {
 }
 
 function colorFor(category) {
-  const i = state.rules.findIndex((r) => r.name === category);
-  return i === -1 ? UNCATEGORIZED_COLOR : FILAMENTS[i % FILAMENTS.length];
+  return colorForCategory(category, state.rules);
 }
 
 function el(tag, props = {}, children = []) {
@@ -43,16 +40,18 @@ function el(tag, props = {}, children = []) {
 function showScreens() {
   const ready = Boolean(state.baseDir);
   $('setup').hidden = ready;
-  $('workspace').hidden = !ready;
-  $('base').hidden = !ready;
-  if (ready) $('open-base').textContent = state.baseDir;
+  $('shell').hidden = !ready;
+  if (ready) $('open-base-text').textContent = state.baseDir;
 }
 
 async function chooseBase() {
   const dir = await api.chooseBaseDir();
   if (dir) {
+    const first = !state.baseDir;
     state.baseDir = dir;
     showScreens();
+    if (first) showSection('inicio');
+    else if (currentSection !== 'ordenar') showSection(currentSection);
   }
 }
 
@@ -393,6 +392,7 @@ async function init() {
   state.baseDir = cfg.baseDir;
   state.rules = cfg.rules;
   showScreens();
+  if (state.baseDir) showSection(cfg.lastSection);
   renderRules();
   renderBatch(await api.getLastBatch());
   api.onProgress(showProgress);
@@ -402,6 +402,9 @@ async function init() {
   $('open-base').addEventListener('click', () => api.openBaseDir());
   $('add-rule').addEventListener('click', addRule);
   setupDrop();
+  setupNav();
+  setupSettings();
 }
 
-init();
+// Esperar a que carguen todos los scripts (nav, inicio, ajustes) antes de arrancar.
+window.addEventListener('DOMContentLoaded', init);

@@ -198,10 +198,14 @@ async function refreshSlicers() {
 async function slicerState() {
   const list = slicerList ?? (await refreshSlicers());
   const cfg = await loadConfig(CONFIG());
-  return { list, preferred: preferredSlicer(list, cfg.preferredSlicer)?.id ?? null };
+  return { list, preferred: preferredSlicer(list, cfg.preferredSlicer)?.id ?? null, manualPaths: cfg.slicerPaths };
 }
 
-ipcMain.handle('slicers:list', () => slicerState());
+// Al listar se vuelve a revisar el disco (por si se instaló o borró algo); abrir usa lo ya detectado.
+ipcMain.handle('slicers:list', async () => {
+  await refreshSlicers();
+  return slicerState();
+});
 
 ipcMain.handle('slicers:choose', async (_e, id) => {
   const res = await dialog.showOpenDialog(win, {
